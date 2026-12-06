@@ -23,6 +23,7 @@ export type WorkerEnv = {
   DB: D1Database;
   CLIENT_URL?: string;
   ENVIRONMENT?: string;
+  ALLOW_MOCK_PLAN_SWITCH?: string;
   OWNER_EMAIL?: string;
   JWT_SECRET?: string;
   GROQ_API_KEY?: string;
@@ -63,6 +64,7 @@ export interface ProductRecord {
   category?: string | null;
   image?: string | null;
   images?: string | null;
+  video_url?: string | null;
   videos?: string | null;
   dimensions?: string | null;
   weight?: number | null;

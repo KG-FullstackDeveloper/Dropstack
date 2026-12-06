@@ -26,14 +26,13 @@ const OrderTracking = lazy(() =>
 
 const Product = lazy(() => import("./pages/Product"));
 const AdminWorkspace = lazy(() => import("./pages/AdminWorkspace"));
+const WorkspaceLanding = lazy(() => import("./pages/WorkspaceLanding"));
 const Store = lazy(() => import("./pages/Store"));
 const Shop = lazy(() => import("./pages/Shop"));
 const NigeriaStore = lazy(() => import("./pages/NigeriaStore"));
 const NigeriaAdmin = lazy(() => import("./pages/NigeriaAdmin"));
 const MEOAI = lazy(() => import("./pages/MEOAI"));
 const AdminLogin = lazy(() => import("./pages/AdminLogin"));
-const CustomerLogin = lazy(() => import("./pages/CustomerLogin"));
-const CustomerRegister = lazy(() => import("./pages/CustomerRegister"));
 const Profile = lazy(() => import("./pages/Profile"));
 const PlatformOwnerPortal = lazy(
   () => import("./pages/PlatformOwnerPortal"),
@@ -57,7 +56,10 @@ function SEOManager() {
       path.startsWith("/platform-owner/") ||
       path === "/nigeria-admin" ||
       path.startsWith("/nigeria-admin/") ||
-      path.startsWith("/customer/");
+      path.startsWith("/customer/") ||
+      path === "/workspaces" ||
+      path.startsWith("/digital-products") ||
+      path.startsWith("/affiliate");
 
     const knownExactPaths = new Set([
       "/",
@@ -68,9 +70,9 @@ function SEOManager() {
       "/platform-owner",
       "/nigeria-admin",
       "/nigeria-admin/profile",
-      "/customer/login",
-      "/customer/register",
-      "/customer/dashboard",
+      "/workspaces",
+      "/digital-products",
+      "/affiliate",
       "/store",
       "/shop",
       "/about",
@@ -266,28 +268,35 @@ export default function App() {
             element={<AdminLogin />}
           />
 
-          {/* Customer authentication */}
+          {/* Backward compatibility: business management now lives inside MEO Settings. */}
           <Route
-            path="/customer/login"
-            element={<CustomerLogin />}
+            path="/workspaces"
+            element={<Navigate to="/admin?settings=businesses" replace />}
           />
 
           <Route
-            path="/customer/register"
-            element={<CustomerRegister />}
+            path="/digital-products"
+            element={
+              <ProtectedRoute allowCustomer loginPath="/">
+                <WorkspaceLanding workspaceType="digital_products" />
+              </ProtectedRoute>
+            }
           />
 
-          {/* Backward compatibility: use the shared dashboard */}
           <Route
-            path="/customer/dashboard"
-            element={<Navigate to="/admin" replace />}
+            path="/affiliate"
+            element={
+              <ProtectedRoute allowCustomer loginPath="/">
+                <WorkspaceLanding workspaceType="affiliate_marketing" />
+              </ProtectedRoute>
+            }
           />
 
           {/* Shared admin/customer dashboard */}
           <Route
             path="/admin"
             element={
-              <ProtectedRoute allowCustomer>
+              <ProtectedRoute allowCustomer loginPath="/">
                 <AdminWorkspace />
               </ProtectedRoute>
             }

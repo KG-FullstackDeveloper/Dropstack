@@ -45,6 +45,12 @@ const sectionMeta: Record<
       "Manage your store identity, contact information and regional preferences.",
     icon: <Store size={20} />,
   },
+  Businesses: {
+    title: "Businesses",
+    description:
+      "Manage the businesses connected to this platform and their workspace access.",
+    icon: <Users size={20} />,
+  },
   Checkout: {
     title: "Checkout",
     description:
@@ -135,6 +141,7 @@ const sectionMeta: Record<
 
 const sectionOptions: SettingsSection[] = [
   "General",
+  "Businesses",
   "Checkout",
   "Shipping",
   "Policies",

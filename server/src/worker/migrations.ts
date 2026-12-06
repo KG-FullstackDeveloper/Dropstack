@@ -1,4 +1,3 @@
-
 import type { D1Database } from "./types";
 
 const MIGRATIONS = [
@@ -97,6 +96,159 @@ const MIGRATIONS = [
         .run();
     },
   },
+  {
+    version: "0004_default_store",
+    statements: [
+      `INSERT OR IGNORE INTO stores
+       (id, name, slug, status, created_at, updated_at)
+       VALUES
+       ('default', 'MEO Store', 'meo-store', 'Active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+    ],
+  },
+  {
+    version: "0005_multi_workspace_subscriptions",
+    migrate: async (database: D1Database) => {
+      const info = await database
+        .prepare("PRAGMA table_info(platform_customers)")
+        .all<{ name: string }>();
+      const columns = new Set((info.results ?? []).map((column) => column.name));
+
+      if (!columns.has("current_workspace_type")) {
+        await database
+          .prepare(
+            "ALTER TABLE platform_customers ADD COLUMN current_workspace_type TEXT NOT NULL DEFAULT 'dropship_meo'",
+          )
+          .run();
+      }
+    },
+    statements: [
+      `CREATE TABLE IF NOT EXISTS workspace_catalog (
+        workspace_type TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        description TEXT NOT NULL,
+        availability_status TEXT NOT NULL DEFAULT 'active',
+        self_service INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS workspace_plan_catalog (
+        id TEXT PRIMARY KEY,
+        workspace_type TEXT NOT NULL,
+        plan_code TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        price_ngn_minor INTEGER,
+        price_usd_minor INTEGER,
+        billing_interval TEXT NOT NULL DEFAULT 'monthly',
+        platform_fee_bps INTEGER NOT NULL DEFAULT 0,
+        entitlements_json TEXT NOT NULL DEFAULT '{}',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(workspace_type, plan_code)
+      )`,
+      `CREATE TABLE IF NOT EXISTS account_workspaces (
+        id TEXT PRIMARY KEY,
+        owner_customer_id TEXT NOT NULL,
+        workspace_type TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_accessed_at TEXT,
+        UNIQUE(owner_customer_id, workspace_type)
+      )`,
+      `CREATE TABLE IF NOT EXISTS workspace_members (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        customer_id TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'owner',
+        permissions_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        UNIQUE(workspace_id, customer_id)
+      )`,
+      `CREATE TABLE IF NOT EXISTS workspace_subscriptions (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL UNIQUE,
+        plan_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'free',
+        billing_currency TEXT,
+        amount_minor INTEGER NOT NULL DEFAULT 0,
+        platform_fee_bps INTEGER NOT NULL DEFAULT 0,
+        billing_interval TEXT NOT NULL DEFAULT 'monthly',
+        billing_provider TEXT NOT NULL DEFAULT 'none',
+        provider_subscription_id TEXT,
+        current_period_start TEXT,
+        current_period_end TEXT,
+        cancel_at_period_end INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_account_workspaces_owner
+        ON account_workspaces(owner_customer_id, status)`,
+      `CREATE INDEX IF NOT EXISTS idx_workspace_members_customer
+        ON workspace_members(customer_id, workspace_id)`,
+      `CREATE INDEX IF NOT EXISTS idx_workspace_subscriptions_plan
+        ON workspace_subscriptions(plan_id, status)`,
+      `CREATE INDEX IF NOT EXISTS idx_workspace_plan_catalog_type
+        ON workspace_plan_catalog(workspace_type, is_active, sort_order)`,
+      `INSERT OR IGNORE INTO workspace_catalog
+        (workspace_type, display_name, description, availability_status, self_service, sort_order, created_at, updated_at)
+       VALUES
+        ('dropship_meo', 'Dropshipping / MEO', 'Build and operate physical-product stores, manage suppliers, orders, inventory and business performance.', 'active', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('digital_products', 'Digital Products', 'Create and sell ebooks, PDFs, templates, courses and downloadable products.', 'active', 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('affiliate_marketing', 'Affiliate Marketing', 'Promote eligible Dropstack products and track referral sales and commissions.', 'active', 1, 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('freelance_hub', 'Freelance Hub', 'Offer professional services and work with businesses on Dropstack.', 'coming_soon', 0, 4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      `INSERT OR IGNORE INTO workspace_plan_catalog
+        (id, workspace_type, plan_code, display_name, price_ngn_minor, price_usd_minor, billing_interval, platform_fee_bps, entitlements_json, is_active, sort_order, created_at, updated_at)
+       VALUES
+        ('plan_dropship_free', 'dropship_meo', 'free', 'Free', 0, 0, 'monthly', 0,
+          '{"can_publish_store":false,"max_draft_products":6,"max_active_products":0,"max_live_stores":0,"max_total_stores":1,"max_staff_members":1,"max_affiliates_per_store":0,"max_r2_bytes":26214400,"custom_domain":false}', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('plan_dropship_lite', 'dropship_meo', 'lite', 'Lite', NULL, 1499, 'monthly', 250,
+          '{"can_publish_store":true,"max_draft_products":6,"max_active_products":6,"max_live_stores":1,"max_total_stores":1,"max_staff_members":1,"max_affiliates_per_store":3,"max_r2_bytes":262144000,"custom_domain":true,"supplier_directory":true,"profit_expense_analytics":true}', 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('plan_dropship_growth', 'dropship_meo', 'growth', 'Growth', NULL, 2599, 'monthly', 150,
+          '{"can_publish_store":true,"max_draft_products":-1,"max_active_products":-1,"max_live_stores":1,"max_total_stores":1,"max_staff_members":1,"max_affiliates_per_store":-1,"max_r2_bytes":5368709120,"custom_domain":true,"supplier_directory":true,"profit_expense_analytics":true}', 1, 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('plan_dropship_scale', 'dropship_meo', 'scale', 'Scale', NULL, 6999, 'monthly', 100,
+          '{"can_publish_store":true,"max_draft_products":-1,"max_active_products":-1,"max_live_stores":3,"max_total_stores":3,"max_staff_members":-1,"max_affiliates_per_store":-1,"max_r2_bytes":26843545600,"custom_domain":true,"supplier_directory":true,"profit_expense_analytics":true,"cross_store_analytics":true}', 1, 4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('plan_dropship_legacy', 'dropship_meo', 'legacy', 'Existing merchant plan', NULL, NULL, 'monthly', 0,
+          '{"legacy_entitlements":true,"use_platform_customer_plan":true,"do_not_auto_downgrade":true}', 0, 99, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('plan_digital_free', 'digital_products', 'free', 'Digital Free', 0, 0, 'monthly', 500,
+          '{"can_publish_store":true,"max_live_products":6,"max_file_bytes":26214400,"max_live_stores":1,"max_staff_members":0,"max_affiliates_per_store":0,"custom_domain":false,"dropstack_branding":true,"download_delivery":true,"read_only_delivery":false,"secure_expiring_downloads":false,"order_bumps":false,"course_modules":false,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('plan_digital_lite', 'digital_products', 'creator_lite', 'Creator Lite', 650000, 999, 'monthly', 250,
+          '{"can_publish_store":true,"max_live_products":15,"max_file_bytes":262144000,"max_live_stores":1,"max_staff_members":0,"max_affiliates_per_store":3,"custom_domain":true,"dropstack_branding":false,"download_delivery":true,"read_only_delivery":true,"secure_expiring_downloads":true,"order_bumps":true,"course_modules":false,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('plan_digital_pro', 'digital_products', 'creator_pro', 'Creator Pro', 1500000, 1999, 'monthly', 150,
+          '{"can_publish_store":true,"max_live_products":-1,"max_file_bytes":786432000,"max_live_stores":1,"max_staff_members":1,"max_affiliates_per_store":-1,"custom_domain":true,"dropstack_branding":false,"download_delivery":true,"read_only_delivery":true,"secure_expiring_downloads":true,"order_bumps":true,"course_modules":true,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('plan_digital_scale', 'digital_products', 'creator_scale', 'Creator Scale', 3500000, 4999, 'monthly', 100,
+          '{"can_publish_store":true,"max_live_products":-1,"max_file_bytes":2147483648,"max_live_stores":3,"max_staff_members":-1,"max_affiliates_per_store":-1,"custom_domain":true,"dropstack_branding":false,"download_delivery":true,"read_only_delivery":true,"secure_expiring_downloads":true,"order_bumps":true,"course_modules":true,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('plan_affiliate_free', 'affiliate_marketing', 'free', 'Affiliate Free', 0, 0, 'monthly', 0,
+          '{"can_promote_eligible_products":true,"referral_links":true,"click_tracking":true,"conversion_tracking":true,"commission_dashboard":true,"payout_requests":true,"monthly_subscription_required":false}', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      // Existing merchants retain their legacy plan untouched. Their new workspace
+      // subscription is marked "legacy" until their plan can be mapped safely.
+      `INSERT OR IGNORE INTO account_workspaces
+        (id, owner_customer_id, workspace_type, display_name, status, created_at, updated_at, last_accessed_at)
+       SELECT 'workspace_legacy_' || id, id, 'dropship_meo', 'Dropshipping / MEO', 'active',
+              COALESCE(created_at, CURRENT_TIMESTAMP), COALESCE(updated_at, CURRENT_TIMESTAMP), NULL
+       FROM platform_customers
+       WHERE LOWER(COALESCE(role, 'customer')) = 'customer'`,
+      `INSERT OR IGNORE INTO workspace_members
+        (id, workspace_id, customer_id, role, permissions_json, created_at)
+       SELECT 'membership_legacy_' || aw.id, aw.id, aw.owner_customer_id, 'owner', '{"all":true}', aw.created_at
+       FROM account_workspaces aw`,
+      `INSERT OR IGNORE INTO workspace_subscriptions
+        (id, workspace_id, plan_id, status, billing_currency, amount_minor,
+         platform_fee_bps, billing_interval, billing_provider,
+         current_period_start, current_period_end, cancel_at_period_end,
+         created_at, updated_at)
+       SELECT 'subscription_legacy_' || aw.id, aw.id, 'plan_dropship_legacy', 'legacy', NULL, 0,
+              0, 'monthly', 'legacy', aw.created_at, NULL, 0, aw.created_at, aw.updated_at
+       FROM account_workspaces aw
+       WHERE aw.workspace_type = 'dropship_meo'`,
+      `UPDATE platform_customers
+       SET current_workspace_type = 'dropship_meo'
+       WHERE current_workspace_type IS NULL OR TRIM(current_workspace_type) = ''`,
+    ],
+  }
 ];
 
 export async function ensureD1Schema(database: D1Database): Promise<void> {

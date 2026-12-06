@@ -17,6 +17,7 @@ interface PlatformCustomer {
   stores_used: number | null;
   created_at: string | null;
   updated_at: string | null;
+  current_workspace_type?: string | null;
 }
 
 function requirePlatformOwner(
@@ -61,7 +62,8 @@ async function getCustomerAccount(
        store_limit,
        stores_used,
        created_at,
-       updated_at
+       updated_at,
+       current_workspace_type
      FROM platform_customers
      WHERE id = ?
      LIMIT 1`,
@@ -90,6 +92,7 @@ function serializeCustomer(customer: PlatformCustomer) {
     storesUsed: Math.max(0, Number(customer.stores_used ?? 0)),
     createdAt: customer.created_at,
     updatedAt: customer.updated_at,
+    currentWorkspaceType: customer.current_workspace_type || "dropship_meo",
   };
 }
 

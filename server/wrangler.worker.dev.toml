@@ -1,0 +1,15 @@
+name = "dropstack-global-api-dev"
+main = "src/worker/index.ts"
+compatibility_date = "2026-09-22"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+CLIENT_URL = "http://localhost:5173"
+ENVIRONMENT = "development"
+OWNER_EMAIL = "toxicfullstackdeveloper@gmail.com"
+CLOUDINARY_CLOUD_NAME = "pmu8hxsk"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dropstack-global-production"
+database_id = "d8973684-659f-4e49-bda3-8d9948b80377"

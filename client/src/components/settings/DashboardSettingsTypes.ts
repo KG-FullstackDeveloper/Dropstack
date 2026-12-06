@@ -14,7 +14,8 @@ export type SettingsSection =
   | "Privacy"
   | "Data"
   | "Integrations"
-  | "Advanced";
+  | "Advanced"
+  | "Businesses";
 
 export interface DashboardSettingsData {
   storeName: string;

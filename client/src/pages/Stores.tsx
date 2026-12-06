@@ -353,19 +353,6 @@ export default function Stores() {
         }
       })(),
 
-      (async () => {
-        try {
-          const config = await apiRequest<{ description?: string }>(
-            `/store/${encodeURIComponent(store.id)}`,
-          );
-
-          if (config.description) {
-            setDescription(config.description);
-          }
-        } catch {
-          // Keep the description already available on the store record.
-        }
-      })(),
     ]);
   }
 
@@ -869,7 +856,7 @@ export default function Stores() {
 
       {showForm && editingStore && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 sm:items-center"
+          className="fixed inset-0 z-[100] flex justify-end overflow-hidden bg-slate-950/55 backdrop-blur-[2px]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !saving) {
               closeForm();
@@ -878,10 +865,10 @@ export default function Stores() {
         >
           <form
             onSubmit={submitStore}
-            className="my-5 w-full max-w-3xl rounded-2xl bg-white p-5 shadow-2xl sm:p-7"
+            className="flex h-[100dvh] w-full max-w-3xl flex-col overflow-hidden bg-white shadow-2xl"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div>
+            <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+              <div className="min-w-0">
                 <h2 className="text-xl font-bold text-slate-950">
                   Manage storefront
                 </h2>
@@ -903,7 +890,8 @@ export default function Stores() {
               </button>
             </div>
 
-            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-7">
+            <div className="grid gap-4 sm:grid-cols-2">
               <label className="text-sm font-medium text-slate-700">
                 Store name *
                 <input
@@ -1114,7 +1102,9 @@ export default function Stores() {
               </div>
             </section>
 
-            <div className="mt-6 flex flex-col-reverse justify-end gap-2 sm:flex-row">
+            </div>
+
+            <div className="sticky bottom-0 z-10 flex shrink-0 flex-col-reverse justify-end gap-2 border-t border-slate-200 bg-white px-5 py-4 sm:flex-row sm:px-7">
               <button
                 type="button"
                 disabled={saving}

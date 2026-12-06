@@ -5,12 +5,14 @@ interface ProtectedRouteProps {
   children: React.ReactNode;
   requiredRole?: string;
   allowCustomer?: boolean;
+  loginPath?: string;
 }
 
 export default function ProtectedRoute({
   children,
   requiredRole,
   allowCustomer = false,
+  loginPath = "/admin/login",
 }: ProtectedRouteProps) {
   const { admin, customer, loading } = useAuth();
   const location = useLocation();
@@ -31,7 +33,7 @@ export default function ProtectedRoute({
   if (!admin && !customer) {
     return (
       <Navigate
-        to="/admin/login"
+        to={loginPath}
         replace
         state={{ from: location }}
       />

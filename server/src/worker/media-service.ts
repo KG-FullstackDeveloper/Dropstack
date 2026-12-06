@@ -43,23 +43,15 @@ export function buildCloudinaryFolder(
   return `dropstack/${scope}/${suffix}`;
 }
 
-async function signCloudinaryPayload(secret: string, payload: string) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-1" },
-    false,
-    ["sign"],
-  );
-
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    key,
+async function createCloudinarySignature(payload: string): Promise<string> {
+  // Cloudinary signatures use SHA-1(params + API secret), not HMAC-SHA1.
+  // The payload passed here already contains the API secret at the end.
+  const digest = await crypto.subtle.digest(
+    "SHA-1",
     new TextEncoder().encode(payload),
   );
-  const bytes = new Uint8Array(signature);
 
-  return Array.from(bytes)
+  return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
 }
@@ -121,7 +113,7 @@ mediaService.post("/signature", async (c) => {
 
   payloadParts.push(`timestamp=${timestamp}`);
   const payload = `${payloadParts.join("&")}${apiSecret}`;
-  const signature = await signCloudinaryPayload(apiSecret, payload);
+  const signature = await createCloudinarySignature(payload);
 
   return c.json({
     success: true,
@@ -182,7 +174,7 @@ mediaService.post("/delete", async (c) => {
 
   const timestamp = Math.floor(Date.now() / 1000);
   const payload = `public_id=${publicId}&timestamp=${timestamp}${apiSecret}`;
-  const signature = await signCloudinaryPayload(apiSecret, payload);
+  const signature = await createCloudinarySignature(payload);
 
   const response = await fetch(
     `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/destroy`,

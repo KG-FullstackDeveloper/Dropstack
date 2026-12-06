@@ -1,8 +1,8 @@
-
 import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -50,17 +50,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [customer, setCustomer] = useState<CustomerSession | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Prevent older authentication requests from overwriting newer sessions.
+  const sessionRequestId = useRef(0);
+
   async function refreshSession() {
+    const requestId = ++sessionRequestId.current;
+
     setLoading(true);
 
     try {
       const adminToken = localStorage.getItem("admin_token");
       const customerToken = localStorage.getItem("customer_token");
 
-      // Restore the platform owner/admin session first.
-      if (adminToken) {
+      // Restore the administrator session when it is still current.
+      if (adminToken && !customerToken) {
         try {
           const restoredAdmin = await getMe();
+
+          // Ignore results from an outdated request or changed session.
+          if (requestId !== sessionRequestId.current) return;
+
+          const currentAdminToken = localStorage.getItem("admin_token");
+          const currentCustomerToken = localStorage.getItem("customer_token");
+
+          if (currentAdminToken !== adminToken || currentCustomerToken) {
+            return;
+          }
 
           setAdmin({
             ...restoredAdmin,
@@ -70,15 +85,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setCustomer(null);
           return;
         } catch {
-          localStorage.removeItem("admin_token");
+          if (requestId !== sessionRequestId.current) return;
+
+          // Only clear the token if it is still the token we checked.
+          if (localStorage.getItem("admin_token") === adminToken) {
+            localStorage.removeItem("admin_token");
+          }
+
           setAdmin(null);
         }
       }
 
-      // If there is no valid admin session, restore the customer session.
-      if (customerToken) {
+      // Restore the normal customer account and its business workspaces.
+      const currentCustomerToken = localStorage.getItem("customer_token");
+
+      if (currentCustomerToken) {
         try {
           const restoredCustomer = await getCustomerSession();
+
+          if (requestId !== sessionRequestId.current) return;
+
+          // Make sure a newer login has not replaced this session.
+          if (localStorage.getItem("customer_token") !== currentCustomerToken) {
+            return;
+          }
 
           setCustomer({
             ...restoredCustomer,
@@ -88,15 +118,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setAdmin(null);
           return;
         } catch {
-          logoutCustomer();
+          if (requestId !== sessionRequestId.current) return;
+
+          if (localStorage.getItem("customer_token") === currentCustomerToken) {
+            logoutCustomer();
+          }
+
           setCustomer(null);
         }
       }
 
-      setAdmin(null);
-      setCustomer(null);
+      if (requestId === sessionRequestId.current) {
+        setAdmin(null);
+        setCustomer(null);
+      }
     } finally {
-      setLoading(false);
+      // An older request must not change the loading state of a newer one.
+      if (requestId === sessionRequestId.current) {
+        setLoading(false);
+      }
     }
   }
 
@@ -117,14 +157,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         "meo:customer-auth-changed",
         handleCustomerAuthChange,
       );
+
+      // Invalidate pending requests when the provider unmounts.
+      sessionRequestId.current++;
     };
   }, []);
 
   async function login(email: string, password: string) {
+    // Invalidate any session restoration already in progress.
+    sessionRequestId.current++;
+
     setLoading(true);
 
     try {
-      // Do not keep a customer session when signing in as an admin.
+      // Keep administrator authentication separate from customer sessions.
       logoutCustomer();
 
       const result = await apiLogin(email, password);
@@ -143,11 +189,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   function logout() {
+    // Prevent pending requests from restoring a logged-out session.
+    sessionRequestId.current++;
+
     localStorage.removeItem("admin_token");
     logoutCustomer();
 
     setAdmin(null);
     setCustomer(null);
+    setLoading(false);
 
     void apiLogout().catch(() => {});
   }

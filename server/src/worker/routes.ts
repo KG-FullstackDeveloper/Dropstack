@@ -16,6 +16,7 @@ import discountsService from "./discounts-service";
 import ordersService from "./orders-service";
 import settingsService from "./settings-service";
 import mediaService from "./media-service";
+import workspacesService from "./workspaces-service";
 
 const routes = new Hono<WorkerEnvironment>();
 
@@ -142,5 +143,6 @@ routes.route("/inventory", inventoryService);
 routes.route("/discounts", discountsService);
 routes.route("/orders", ordersService);
 routes.route("/settings", settingsService);
+routes.route("/workspaces", workspacesService);
 
 export default routes;

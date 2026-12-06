@@ -1,0 +1,37 @@
+DROPSTACK GLOBAL — WORKSPACE FOUNDATION (PHASE 1)
+
+WHAT THIS PATCH ADDS
+- A single customer account can select a starting workspace at registration.
+- The public homepage Sign Up and Sign In links now use the customer registration/login routes.
+- After registration, the user opens the workspace they selected.
+- After login, the user opens their last-selected workspace.
+- A workspace hub lets a user activate Dropshipping / MEO, Digital Products, and Affiliate Marketing without creating another login.
+- Freelance Hub appears as Coming Soon and cannot be activated yet.
+- Workspace selection and activation are persisted in Cloudflare D1.
+- Each active workspace receives its own subscription row and plan catalogue.
+- NGN prices are stored in kobo and USD prices in cents; transaction currency is kept per workspace subscription.
+- Local-only mock plan switching is included for development. It does not collect money and is blocked in production.
+- Existing merchant records are backfilled to the Dropshipping / MEO workspace. Their existing platform_customers.plan value is deliberately preserved and referenced as a legacy plan until a safe mapping is made.
+- The Dropshipping / MEO dashboard includes a link back to the workspace hub.
+
+IMPORTANT SCOPE NOTES
+- This is the account/workspace/subscription foundation, not the completed Digital Products or Affiliate business tools.
+- The Digital Products and Affiliate routes currently provide honest workspace shells. Product publishing, secure delivery, read-only viewing, affiliate discovery, referral attribution, commissions and payout workflows still need their feature implementations.
+- Plan limits and feature flags are stored in the plan catalogue, but every existing product/store/order API has not yet been wired to enforce all new entitlements. That is a following build stage; do not treat mock plan switching as live billing or complete entitlement enforcement.
+- Existing merchants are not automatically downgraded or assigned a guessed new plan. Their old plan remains unchanged.
+- Real Paystack checkout, recurring billing, gateway settlement and payouts are not added in this patch.
+- The future Dropstack Store Marketplace is not included. A ready-made store purchased from that marketplace will be a separate one-time purchase record, not a workspace subscription and not an automatic plan upgrade.
+- No Nigeria workspace code, database tables or routes are changed by this patch.
+
+APPLY
+Extract the archive into the project root, preserving the client/ and server/ folders. It contains only changed/new files plus this note. Existing files with matching paths will be overwritten by the patch.
+
+VERIFY LOCALLY BEFORE DEPLOYING
+1. From client/: npm run build
+2. From server/: npm run typecheck
+3. Start the local frontend and Worker/API using your normal development commands.
+4. Test account registration with each available workspace choice, then activate another workspace from the workspace hub.
+5. Confirm a returning user lands in their last-selected workspace.
+6. Test plan changes only against the local development Worker. No real payment should occur.
+
+Do not deploy to production until the local build and API checks pass and the D1 migration is reviewed.

@@ -18,6 +18,7 @@ type CustomerRecord = {
   stores_used: number;
   created_at: string;
   updated_at: string;
+  current_workspace_type: string;
 };
 
 function getCustomerResponse(customer: CustomerRecord) {
@@ -34,6 +35,7 @@ function getCustomerResponse(customer: CustomerRecord) {
     storesUsed: Number(customer.stores_used ?? 0),
     createdAt: customer.created_at,
     updatedAt: customer.updated_at,
+    currentWorkspaceType: customer.current_workspace_type || "dropship_meo",
   };
 }
 
@@ -67,12 +69,14 @@ export async function registerCustomer(
       email?: string;
       password?: string;
       company?: string | null;
+      workspaceType?: string;
     }>();
 
     const name = String(body.name ?? "").trim();
     const email = String(body.email ?? "").trim().toLowerCase();
     const password = String(body.password ?? "");
     const company = String(body.company ?? "").trim() || null;
+    const workspaceType = String(body.workspaceType ?? "dropship_meo").trim();
 
     if (!name || !email || !password) {
       return c.json(
@@ -98,6 +102,34 @@ export async function registerCustomer(
     if (name.length > 120 || email.length > 254 || (company && company.length > 160)) {
       return c.json(
         { success: false, error: "One or more fields exceed the allowed length." },
+        400,
+      );
+    }
+
+    const allowedWorkspaceTypes = new Set([
+      "dropship_meo",
+      "digital_products",
+      "affiliate_marketing",
+    ]);
+
+    if (!allowedWorkspaceTypes.has(workspaceType)) {
+      return c.json(
+        { success: false, error: "Choose an available workspace. Freelance Hub is coming soon." },
+        400,
+      );
+    }
+
+    const workspaceDefinition = await c.env.DB.prepare(
+      `SELECT display_name FROM workspace_catalog
+       WHERE workspace_type = ? AND availability_status = 'active' AND self_service = 1
+       LIMIT 1`,
+    )
+      .bind(workspaceType)
+      .first<{ display_name: string }>();
+
+    if (!workspaceDefinition) {
+      return c.json(
+        { success: false, error: "This workspace is not available for registration yet." },
         400,
       );
     }
@@ -128,18 +160,65 @@ export async function registerCustomer(
 
     const now = new Date().toISOString();
     const id = `customer_${crypto.randomUUID()}`;
+    const workspaceId = `workspace_${crypto.randomUUID()}`;
     const passwordHash = await bcrypt.hash(password, 12);
 
-    await c.env.DB.prepare(
-      `INSERT INTO platform_customers (
-        id, name, email, company, password_hash, plan, role,
-        status, subscription_expires_at, store_limit, stores_used,
-        created_at, updated_at
-      )
-      VALUES (?, ?, ?, ?, ?, 'starter', 'customer', 'active', NULL, 1, 0, ?, ?)`,
+    const freePlan = await c.env.DB.prepare(
+      `SELECT id, platform_fee_bps FROM workspace_plan_catalog
+       WHERE workspace_type = ? AND plan_code = 'free' AND is_active = 1
+       LIMIT 1`,
     )
-      .bind(id, name, email, company, passwordHash, now, now)
-      .run();
+      .bind(workspaceType)
+      .first<{ id: string; platform_fee_bps: number }>();
+
+    if (!freePlan) {
+      return c.json(
+        { success: false, error: "The selected workspace's free plan is not configured." },
+        503,
+      );
+    }
+
+    const results = await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO platform_customers (
+          id, name, email, company, password_hash, plan, role,
+          status, subscription_expires_at, store_limit, stores_used,
+          current_workspace_type, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, 'starter', 'customer', 'active', NULL, 1, 0, ?, ?, ?)`,
+      ).bind(id, name, email, company, passwordHash, workspaceType, now, now),
+      c.env.DB.prepare(
+        `INSERT INTO account_workspaces (
+          id, owner_customer_id, workspace_type, display_name,
+          status, created_at, updated_at, last_accessed_at
+        ) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)`,
+      ).bind(workspaceId, id, workspaceType, workspaceDefinition.display_name, now, now, now),
+      c.env.DB.prepare(
+        `INSERT INTO workspace_members (
+          id, workspace_id, customer_id, role, permissions_json, created_at
+        ) VALUES (?, ?, ?, 'owner', '{"all":true}', ?)`,
+      ).bind(`membership_${crypto.randomUUID()}`, workspaceId, id, now),
+      c.env.DB.prepare(
+        `INSERT INTO workspace_subscriptions (
+          id, workspace_id, plan_id, status, billing_currency, amount_minor,
+          platform_fee_bps, billing_interval, billing_provider,
+          current_period_start, current_period_end, cancel_at_period_end,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, 'free', NULL, 0, ?, 'monthly', 'none', ?, NULL, 0, ?, ?)`,
+      ).bind(
+        `subscription_${crypto.randomUUID()}`,
+        workspaceId,
+        freePlan.id,
+        freePlan.platform_fee_bps,
+        now,
+        now,
+        now,
+      ),
+    ]);
+
+    if (results.some((result) => !result.success)) {
+      throw new Error("Account and starting workspace could not be created.");
+    }
 
     const customer: CustomerRecord = {
       id,
@@ -155,6 +234,7 @@ export async function registerCustomer(
       stores_used: 0,
       created_at: now,
       updated_at: now,
+      current_workspace_type: workspaceType,
     };
 
     const session = await createSession(customer, secret);
@@ -163,7 +243,15 @@ export async function registerCustomer(
       {
         success: true,
         message: "Your account has been created successfully.",
-        data: session,
+        data: {
+          ...session,
+          workspace: {
+            id: workspaceId,
+            type: workspaceType,
+            name: workspaceDefinition.display_name,
+            planCode: "free",
+          },
+        },
       },
       201,
     );
@@ -218,7 +306,7 @@ export async function loginCustomer(
       `SELECT
         id, name, email, company, password_hash, plan, role,
         status, subscription_expires_at, store_limit, stores_used,
-        created_at, updated_at
+        created_at, updated_at, current_workspace_type
        FROM platform_customers
        WHERE LOWER(email) = ?
        LIMIT 1`,

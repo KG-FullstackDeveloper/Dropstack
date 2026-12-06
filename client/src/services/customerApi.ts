@@ -1,4 +1,3 @@
-
 const API_ORIGIN = (import.meta.env.VITE_API_URL || "http://localhost:4000")
   .replace(/\/+$/, "")
   .replace(/\/api$/i, "");
@@ -13,6 +12,12 @@ interface ApiResponse<T> {
   details?: string;
 }
 
+export type WorkspaceType =
+  | "dropship_meo"
+  | "digital_products"
+  | "affiliate_marketing"
+  | "freelance_hub";
+
 export interface CustomerSession {
   id: string;
   name: string;
@@ -24,8 +29,58 @@ export interface CustomerSession {
   subscriptionExpiresAt?: string | null;
   storeLimit: number;
   storesUsed: number;
+  currentWorkspaceType?: WorkspaceType;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface WorkspaceCatalogItem {
+  type: WorkspaceType;
+  name: string;
+  description: string;
+  status: "active" | "coming_soon" | "disabled";
+  canSelfActivate: boolean;
+  activated: boolean;
+}
+
+export interface WorkspacePlan {
+  id: string;
+  workspaceType: WorkspaceType;
+  code: string;
+  name: string;
+  priceNgnMinor: number | null;
+  priceUsdMinor: number | null;
+  billingInterval: string;
+  platformFeeBps: number;
+  entitlements: Record<string, unknown>;
+}
+
+export interface AccountWorkspace {
+  id: string;
+  type: WorkspaceType;
+  name: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  lastAccessedAt?: string | null;
+  subscription: {
+    status: string | null;
+    planCode: string | null;
+    planName: string | null;
+    billingCurrency: "NGN" | "USD" | null;
+    amountMinor: number;
+    platformFeeBps: number;
+    entitlements: Record<string, unknown>;
+    legacyPlanCode?: string | null;
+  } | null;
+}
+
+export interface AccountWorkspacesResponse {
+  currentWorkspaceType: WorkspaceType;
+  legacyMerchantPlan: string;
+  workspaceCatalog: WorkspaceCatalogItem[];
+  workspaces: AccountWorkspace[];
+  plans: WorkspacePlan[];
 }
 
 function getToken(): string | null {
@@ -93,9 +148,7 @@ async function request<T>(
       notifyCustomerAuthChanged();
     }
 
-    throw new Error(
-      details ? `${errorMessage} ${details}` : errorMessage,
-    );
+    throw new Error(details ? `${errorMessage} ${details}` : errorMessage);
   }
 
   if (result && typeof result === "object") {
@@ -118,17 +171,19 @@ export async function registerCustomer(input: {
   email: string;
   password: string;
   company?: string | null;
-}): Promise<{ token: string; customer: CustomerSession }> {
+  workspaceType?: Exclude<WorkspaceType, "freelance_hub">;
+}): Promise<{ token: string; customer: CustomerSession; workspace?: { id: string; type: WorkspaceType; name: string; planCode: string } }> {
   const result = await request<{
     token: string;
     customer: CustomerSession;
+    workspace?: { id: string; type: WorkspaceType; name: string; planCode: string };
   }>("/auth/customer/register", {
     method: "POST",
     body: JSON.stringify(input),
   });
 
   if (result.token) {
-    // Do not leave an administrator session active alongside a customer session.
+    // Keep a customer session separate from administrator sessions.
     localStorage.removeItem("admin_token");
     localStorage.setItem("customer_token", result.token);
     notifyCustomerAuthChanged();
@@ -172,9 +227,55 @@ export async function getCustomerDashboard(): Promise<{
   storeLimit: number;
   storesUsed: number;
   subscriptionExpiresAt?: string | null;
+  currentWorkspaceType?: WorkspaceType;
   createdAt?: string;
 }> {
   return request("/customers/dashboard");
+}
+
+export async function getAccountWorkspaces(): Promise<AccountWorkspacesResponse> {
+  return request<AccountWorkspacesResponse>("/workspaces");
+}
+
+export async function activateWorkspace(
+  workspaceType: Exclude<WorkspaceType, "freelance_hub">,
+): Promise<{ workspaceId: string; workspaceType: WorkspaceType; name: string }> {
+  return request("/workspaces/activate", {
+    method: "POST",
+    body: JSON.stringify({ workspaceType }),
+  });
+}
+
+export async function selectWorkspace(
+  workspaceType: WorkspaceType,
+): Promise<{ workspaceType: WorkspaceType }> {
+  return request(`/workspaces/${encodeURIComponent(workspaceType)}/select`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export async function mockChangeWorkspacePlan(input: {
+  workspaceType: Exclude<WorkspaceType, "freelance_hub">;
+  planCode: string;
+  billingCurrency?: "NGN" | "USD";
+}): Promise<{
+  workspaceType: WorkspaceType;
+  planCode: string;
+  planName: string;
+  status: string;
+  billingCurrency: "NGN" | "USD" | null;
+  amountMinor: number;
+  platformFeeBps: number;
+  billingProvider: "mock";
+}> {
+  return request(`/workspaces/${encodeURIComponent(input.workspaceType)}/mock-plan`, {
+    method: "POST",
+    body: JSON.stringify({
+      planCode: input.planCode,
+      billingCurrency: input.billingCurrency,
+    }),
+  });
 }
 
 export function logoutCustomer(): void {

@@ -1,8 +1,17 @@
-import { createHash } from "node:crypto";
 import { Hono } from "hono";
 import { authMiddleware } from "../middleware/auth";
 
 export type CloudinaryResourceType = "image" | "video";
+
+type CloudinaryBindings = {
+  CLOUDINARY_CLOUD_NAME?: string;
+  CLOUDINARY_API_KEY?: string;
+  CLOUDINARY_API_SECRET?: string;
+};
+
+type MediaContext = {
+  env: CloudinaryBindings;
+};
 
 const normalizeResourceValue = (value: unknown): string => {
   if (typeof value !== "string") return "products";
@@ -33,6 +42,54 @@ const normalizePublicId = (value: unknown): string => {
     .replace(/^\./, "");
 };
 
+function getCloudinaryConfig(context: MediaContext) {
+  // Cloudflare Worker secrets/vars are available on context.env.
+  // process.env is retained for the local Node.js development server.
+  const workerEnv = context.env || {};
+  const nodeEnv = typeof process !== "undefined" ? process.env : undefined;
+
+  return {
+    cloudName: String(
+      workerEnv.CLOUDINARY_CLOUD_NAME ?? nodeEnv?.CLOUDINARY_CLOUD_NAME ?? "",
+    ).trim(),
+    apiKey: String(
+      workerEnv.CLOUDINARY_API_KEY ?? nodeEnv?.CLOUDINARY_API_KEY ?? "",
+    ).trim(),
+    apiSecret: String(
+      workerEnv.CLOUDINARY_API_SECRET ?? nodeEnv?.CLOUDINARY_API_SECRET ?? "",
+    ).trim(),
+  };
+}
+
+function missingCloudinarySettings(config: ReturnType<typeof getCloudinaryConfig>) {
+  const missing: string[] = [];
+  if (!config.cloudName) missing.push("CLOUDINARY_CLOUD_NAME");
+  if (!config.apiKey) missing.push("CLOUDINARY_API_KEY");
+  if (!config.apiSecret) missing.push("CLOUDINARY_API_SECRET");
+  return missing;
+}
+
+async function createCloudinarySignature(
+  params: Record<string, string>,
+  apiSecret: string,
+): Promise<string> {
+  // Cloudinary requires signed parameters in alphabetical order.
+  const payload = Object.entries(params)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("&");
+
+  // Web Crypto works in both Cloudflare Workers and modern Node.js.
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-1",
+    new TextEncoder().encode(`${payload}${apiSecret}`),
+  );
+
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 export function buildCloudinaryFolder(
   resource: unknown,
   resourceType: CloudinaryResourceType,
@@ -43,20 +100,19 @@ export function buildCloudinaryFolder(
   return `dropstack/${scope}/${suffix}`;
 }
 
-const media = new Hono();
+const media = new Hono<{ Bindings: CloudinaryBindings }>();
 media.use("*", authMiddleware);
 
 media.post("/signature", async (c) => {
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
-  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
-  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  const config = getCloudinaryConfig(c);
+  const missing = missingCloudinarySettings(config);
 
-  if (!cloudName || !apiKey || !apiSecret) {
+  if (missing.length) {
     return c.json(
       {
         success: false,
-        error:
-          "Cloudinary is not configured. Set its cloud name, API key, and API secret in server/.env.",
+        error: "Cloudinary upload is not configured on this server.",
+        details: `Missing configuration: ${missing.join(", ")}.`,
       },
       503,
     );
@@ -68,6 +124,7 @@ media.post("/signature", async (c) => {
     scope?: unknown;
     publicId?: unknown;
   };
+
   try {
     body = await c.req.json();
   } catch {
@@ -92,22 +149,23 @@ media.post("/signature", async (c) => {
   const folder = buildCloudinaryFolder(scope, resourceType);
   const publicId = normalizePublicId(body.publicId);
   const timestamp = Math.floor(Date.now() / 1000);
+  const signedParams: Record<string, string> = {
+    folder,
+    timestamp: String(timestamp),
+  };
 
-  const payloadParts = [`folder=${folder}`];
-  if (publicId) {
-    payloadParts.push(`public_id=${publicId}`);
-  }
-  payloadParts.push(`timestamp=${timestamp}`);
+  if (publicId) signedParams.public_id = publicId;
 
-  const signature = createHash("sha1")
-    .update(`${payloadParts.join("&")}${apiSecret}`)
-    .digest("hex");
+  const signature = await createCloudinarySignature(
+    signedParams,
+    config.apiSecret,
+  );
 
   return c.json({
     success: true,
     data: {
-      cloudName,
-      apiKey,
+      cloudName: config.cloudName,
+      apiKey: config.apiKey,
       timestamp,
       signature,
       folder,
@@ -119,16 +177,15 @@ media.post("/signature", async (c) => {
 });
 
 media.post("/delete", async (c) => {
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
-  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
-  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  const config = getCloudinaryConfig(c);
+  const missing = missingCloudinarySettings(config);
 
-  if (!cloudName || !apiKey || !apiSecret) {
+  if (missing.length) {
     return c.json(
       {
         success: false,
-        error:
-          "Cloudinary is not configured. Set its cloud name, API key, and API secret in server/.env.",
+        error: "Cloudinary media management is not configured on this server.",
+        details: `Missing configuration: ${missing.join(", ")}.`,
       },
       503,
     );
@@ -158,20 +215,19 @@ media.post("/delete", async (c) => {
   }
 
   const timestamp = Math.floor(Date.now() / 1000);
-  const signature = createHash("sha1")
-    .update(`public_id=${publicId}&timestamp=${timestamp}${apiSecret}`)
-    .digest("hex");
+  const signature = await createCloudinarySignature(
+    { public_id: publicId, timestamp: String(timestamp) },
+    config.apiSecret,
+  );
 
   const response = await fetch(
-    `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/destroy`,
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/${resourceType}/destroy`,
     {
       method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         public_id: publicId,
-        api_key: apiKey,
+        api_key: config.apiKey,
         timestamp: String(timestamp),
         signature,
       }).toString(),
@@ -197,11 +253,7 @@ media.post("/delete", async (c) => {
 
   return c.json({
     success: true,
-    data: {
-      publicId,
-      resourceType,
-      result: result.result || "ok",
-    },
+    data: { publicId, resourceType, result: result.result || "ok" },
   });
 });
 

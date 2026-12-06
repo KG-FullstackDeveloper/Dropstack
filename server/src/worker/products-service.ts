@@ -1,13 +1,158 @@
-
 import { Hono } from "hono";
 import type { WorkerEnvironment, ProductRecord } from "./types";
-import {
-  workerAuthMiddleware,
-  customerAuthMiddleware,
-} from "./auth";
+import { workerAuthMiddleware, customerAuthMiddleware } from "./auth";
 import { parseJson } from "./db";
 
 const productsService = new Hono<WorkerEnvironment>();
+
+function cleanString(value: unknown): string {
+  if (value === null || value === undefined) {
+    return "";
+  }
+
+  return String(value).trim();
+}
+
+function nullableString(value: unknown): string | null {
+  const text = cleanString(value);
+  return text.length > 0 ? text : null;
+}
+
+function numberValue(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  const text = cleanString(value);
+  if (!text) {
+    return fallback;
+  }
+
+  const parsed = Number(text.replace(/,/g, "").replace(/[^\d.-]/g, ""));
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function integerValue(value: unknown, fallback = 0): number {
+  return Math.max(0, Math.round(numberValue(value, fallback)));
+}
+
+function parseProductImages(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map((item) => cleanString(item)).filter(Boolean);
+  }
+
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.map((item) => cleanString(item)).filter(Boolean);
+      }
+    } catch {
+      // Fall through to plain string handling below.
+    }
+
+    return trimmed
+      .split(/[|;\n]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  return [];
+}
+
+function rejectLegacyDataUpload(
+  value: unknown,
+  fieldLabel: string,
+): string | null {
+  if (typeof value !== "string" || !value.startsWith("data:")) {
+    return null;
+  }
+
+  return `Direct ${fieldLabel} uploads are blocked. Please upload through Cloudinary and store the Cloudinary URL instead.`;
+}
+
+function validateProductMedia(body: Record<string, unknown>): string | null {
+  const requiredChecks = [
+    [body.image_url ?? body.imageUrl, "product image"],
+    [body.video_url ?? body.videoUrl, "product video"],
+    [body.images ?? body.imageUrls ?? body.gallery, "product gallery image"],
+  ] as const;
+
+  for (const [value, label] of requiredChecks) {
+    const directUpload = rejectLegacyDataUpload(value, label);
+    if (directUpload) {
+      return directUpload;
+    }
+
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const nestedError = rejectLegacyDataUpload(item, label);
+        if (nestedError) {
+          return nestedError;
+        }
+      }
+    }
+
+    if (typeof value === "string") {
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            const nestedError = rejectLegacyDataUpload(item, label);
+            if (nestedError) {
+              return nestedError;
+            }
+          }
+        }
+      } catch {
+        // Ignore non-JSON strings; direct data URLs are already checked above.
+      }
+    }
+  }
+
+  return null;
+}
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/['"]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 180);
+}
+
+async function generateUniqueSlug(
+  database: WorkerEnvironment["Bindings"]["DB"],
+  name: string,
+  requestedSlug?: string | null,
+  ignoreId?: string,
+): Promise<string> {
+  const base = slugify(requestedSlug || name) || `product-${Date.now()}`;
+
+  let slug = base;
+  let counter = 2;
+
+  while (true) {
+    const existing = await database
+      .prepare(
+        `SELECT id FROM products WHERE slug = ?${ignoreId ? " AND id != ?" : ""} LIMIT 1`,
+      )
+      .bind(...(ignoreId ? [slug, ignoreId] : [slug]))
+      .first<{ id: string }>();
+
+    if (!existing) {
+      return slug;
+    }
+
+    slug = `${base}-${counter}`;
+    counter += 1;
+  }
+}
 
 function publicProduct(product: ProductRecord) {
   return {
@@ -20,7 +165,9 @@ function publicProduct(product: ProductRecord) {
     sku: product.sku,
     category: product.category,
     image: product.image,
+    image_url: product.image ?? null,
     images: parseJson(product.images, []),
+    video_url: product.video_url ?? null,
     variants: parseJson(product.variants, []),
     stock: product.stock,
     active: Boolean(product.active),
@@ -83,6 +230,35 @@ productsService.get("/slug/:slug", async (c) => {
     console.error("Worker product lookup failed:", error);
     return c.json(
       { success: false, error: "Unable to load this product." },
+      500,
+    );
+  }
+});
+
+// GET /api/products/all — admin product catalog.
+productsService.get("/all", workerAuthMiddleware, async (c) => {
+  try {
+    const result = await c.env.DB.prepare(
+      "SELECT * FROM products ORDER BY created_at DESC",
+    ).all<ProductRecord>();
+
+    if (!result.success) {
+      throw new Error(result.error || "Admin product query failed.");
+    }
+
+    return c.json({
+      success: true,
+      data: (result.results ?? []).map((product) => ({
+        ...publicProduct(product),
+        supplier_cost: product.supplier_cost ?? 0,
+        shipping_cost: product.shipping_cost ?? 0,
+        other_cost: product.other_cost ?? 0,
+      })),
+    });
+  } catch (error) {
+    console.error("Worker admin product list failed:", error);
+    return c.json(
+      { success: false, error: "Unable to load admin products." },
       500,
     );
   }
@@ -179,6 +355,150 @@ productsService.get("/admin/mine", customerAuthMiddleware, async (c) => {
   }
 });
 
+productsService.post("/", workerAuthMiddleware, async (c) => {
+  try {
+    const body = (await c.req.json()) as Record<string, unknown>;
+
+    const mediaError = validateProductMedia(body);
+    if (mediaError) {
+      return c.json({ success: false, error: mediaError }, 400);
+    }
+
+    const name = cleanString(body.name) || cleanString(body.title);
+    const description =
+      cleanString(body.description) ||
+      cleanString(body.bodyHtml) ||
+      cleanString(body.body);
+    const price = numberValue(
+      body.price ?? body.retail_price ?? body.variant_price,
+      0,
+    );
+
+    if (!name) {
+      return c.json(
+        { success: false, error: "Product name/title is required." },
+        400,
+      );
+    }
+
+    if (!description) {
+      return c.json(
+        { success: false, error: "Product description is required." },
+        400,
+      );
+    }
+
+    if (price <= 0) {
+      return c.json(
+        { success: false, error: "Product price must be greater than 0." },
+        400,
+      );
+    }
+
+    const slug = await generateUniqueSlug(
+      c.env.DB,
+      name,
+      nullableString(body.slug) || nullableString(body.handle),
+    );
+
+    const imageUrl =
+      nullableString(body.image_url) ||
+      nullableString(body.imageUrl) ||
+      parseProductImages(body.images ?? body.imageUrls ?? body.gallery)[0] ||
+      null;
+
+    const images = parseProductImages(
+      body.images ?? body.imageUrls ?? body.gallery,
+    );
+
+    const productId = nullableString(body.id) || crypto.randomUUID();
+    const now = new Date().toISOString();
+
+    await c.env.DB.prepare(
+      `INSERT INTO products (
+        id, name, slug, sku, description, category, price, currency,
+        image, images, video_url, supplier_name, supplier_product_id,
+        warehouse_country, processing_time, delivery_time, supplier_cost,
+        shipping_cost, other_cost, profit_per_unit, profit_margin, stock,
+        low_stock_threshold, variants, active, created_at, updated_at, store_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        productId,
+        name,
+        slug,
+        nullableString(body.sku) || nullableString(body.variant_sku),
+        description,
+        cleanString(body.category) || cleanString(body.type) || "General",
+        price,
+        cleanString(body.currency) || "USD",
+        imageUrl,
+        JSON.stringify(images),
+        nullableString(body.video_url) || nullableString(body.videoUrl),
+        nullableString(body.supplier_name) || nullableString(body.vendor),
+        nullableString(body.supplier_product_id),
+        nullableString(body.warehouse_country),
+        nullableString(body.processing_time),
+        nullableString(body.delivery_time),
+        numberValue(body.supplier_cost ?? body.wholesale_cost, 0),
+        numberValue(body.shipping_cost, 0),
+        numberValue(body.other_cost, 0),
+        price -
+          (numberValue(body.supplier_cost ?? body.wholesale_cost, 0) +
+            numberValue(body.shipping_cost, 0) +
+            numberValue(body.other_cost, 0)),
+        price > 0
+          ? ((price -
+              (numberValue(body.supplier_cost ?? body.wholesale_cost, 0) +
+                numberValue(body.shipping_cost, 0) +
+                numberValue(body.other_cost, 0))) /
+              price) *
+              100
+          : 0,
+        integerValue(body.stock ?? body.inventory_quantity, 0),
+        integerValue(body.low_stock_threshold, 0),
+        JSON.stringify(Array.isArray(body.variants) ? body.variants : []),
+        Number(Boolean(body.active ?? body.status ?? true)),
+        now,
+        now,
+        nullableString(body.store_id),
+      )
+      .run();
+
+    const saved = await c.env.DB.prepare(
+      "SELECT * FROM products WHERE id = ? LIMIT 1",
+    )
+      .bind(productId)
+      .first<ProductRecord>();
+
+    if (!saved) {
+      return c.json(
+        { success: false, error: "Product could not be created." },
+        500,
+      );
+    }
+
+    return c.json(
+      {
+        success: true,
+        data: publicProduct(saved),
+        message: "Product created successfully.",
+      },
+      201,
+    );
+  } catch (error) {
+    console.error("Worker product creation failed:", error);
+    return c.json(
+      {
+        success: false,
+        error: "Unable to create product.",
+        details: error instanceof Error ? error.message : "Unknown error",
+      },
+      500,
+    );
+  }
+});
+
 // GET /api/products/:id — public global product details.
 productsService.get("/:id", async (c) => {
   try {
@@ -201,6 +521,201 @@ productsService.get("/:id", async (c) => {
       { success: false, error: "Unable to load this product." },
       500,
     );
+  }
+});
+
+productsService.patch("/:id", workerAuthMiddleware, async (c) => {
+  try {
+    const id = c.req.param("id");
+    const existing = await c.env.DB.prepare(
+      "SELECT * FROM products WHERE id = ? LIMIT 1",
+    )
+      .bind(id)
+      .first<ProductRecord>();
+
+    if (!existing) {
+      return c.json({ success: false, error: "Product not found." }, 404);
+    }
+
+    const body = (await c.req.json()) as Record<string, unknown>;
+    const mediaError = validateProductMedia(body);
+    if (mediaError) {
+      return c.json({ success: false, error: mediaError }, 400);
+    }
+
+    const name =
+      cleanString(body.name) || cleanString(body.title) || existing.name;
+    const description =
+      cleanString(body.description) ||
+      cleanString(body.bodyHtml) ||
+      cleanString(body.body) ||
+      existing.description;
+    const price =
+      typeof body.price !== "undefined"
+        ? numberValue(body.price)
+        : existing.price;
+
+    if (!name) {
+      return c.json(
+        { success: false, error: "Product name/title is required." },
+        400,
+      );
+    }
+
+    if (!description) {
+      return c.json(
+        { success: false, error: "Product description is required." },
+        400,
+      );
+    }
+
+    if (price <= 0) {
+      return c.json(
+        { success: false, error: "Product price must be greater than 0." },
+        400,
+      );
+    }
+
+    const images = parseProductImages(
+      body.images ?? body.imageUrls ?? body.gallery,
+    );
+    const imageUrl =
+      nullableString(body.image_url) ||
+      nullableString(body.imageUrl) ||
+      images[0] ||
+      existing.image ||
+      null;
+
+    const slug = await generateUniqueSlug(
+      c.env.DB,
+      name,
+      nullableString(body.slug) || nullableString(body.handle) || existing.slug,
+      id,
+    );
+
+    const supplierCost = numberValue(
+      body.supplier_cost ?? body.wholesale_cost ?? existing.supplier_cost,
+      0,
+    );
+    const shippingCost = numberValue(
+      body.shipping_cost ?? existing.shipping_cost,
+      0,
+    );
+    const otherCost = numberValue(body.other_cost ?? existing.other_cost, 0);
+    const profit = price - supplierCost - shippingCost - otherCost;
+    const margin = price > 0 ? (profit / price) * 100 : 0;
+
+    await c.env.DB.prepare(
+      `UPDATE products SET
+        name = ?, slug = ?, sku = ?, description = ?, category = ?, price = ?, currency = ?,
+        image = ?, images = ?, video_url = ?, supplier_name = ?, supplier_product_id = ?,
+        warehouse_country = ?, processing_time = ?, delivery_time = ?, supplier_cost = ?,
+        shipping_cost = ?, other_cost = ?, profit_per_unit = ?, profit_margin = ?, stock = ?,
+        low_stock_threshold = ?, variants = ?, active = ?, updated_at = ?, store_id = ?
+      WHERE id = ?`,
+    )
+      .bind(
+        name,
+        slug,
+        nullableString(body.sku) ||
+          nullableString(body.variant_sku) ||
+          existing.sku ||
+          null,
+        description,
+        cleanString(body.category) ||
+          cleanString(body.type) ||
+          existing.category ||
+          "General",
+        price,
+        cleanString(body.currency) || existing.currency || "USD",
+        imageUrl,
+        JSON.stringify(images),
+        nullableString(body.video_url) ||
+          nullableString(body.videoUrl) ||
+          existing.video_url ||
+          null,
+        nullableString(body.supplier_name) ||
+          nullableString(body.vendor) ||
+          existing.supplier_name ||
+          null,
+        nullableString(body.supplier_product_id) ||
+          existing.supplier_product_id ||
+          null,
+        nullableString(body.warehouse_country) ||
+          existing.warehouse_country ||
+          null,
+        nullableString(body.processing_time) ||
+          existing.processing_time ||
+          null,
+        nullableString(body.delivery_time) || existing.delivery_time || null,
+        supplierCost,
+        shippingCost,
+        otherCost,
+        profit,
+        margin,
+        integerValue(body.stock ?? existing.stock, 0),
+        integerValue(
+          body.low_stock_threshold ?? existing.low_stock_threshold,
+          0,
+        ),
+        JSON.stringify(
+          Array.isArray(body.variants)
+            ? body.variants
+            : parseJson(existing.variants, []),
+        ),
+        Number(Boolean(body.active ?? existing.active ?? true)),
+        new Date().toISOString(),
+        nullableString(body.store_id) || existing.store_id || null,
+        id,
+      )
+      .run();
+
+    const updated = await c.env.DB.prepare(
+      "SELECT * FROM products WHERE id = ? LIMIT 1",
+    )
+      .bind(id)
+      .first<ProductRecord>();
+
+    if (!updated) {
+      return c.json(
+        { success: false, error: "Product not found after update." },
+        404,
+      );
+    }
+
+    return c.json({
+      success: true,
+      data: publicProduct(updated),
+      message: "Product updated successfully.",
+    });
+  } catch (error) {
+    console.error("Worker product update failed:", error);
+    return c.json(
+      {
+        success: false,
+        error: "Unable to update product.",
+        details: error instanceof Error ? error.message : "Unknown error",
+      },
+      500,
+    );
+  }
+});
+
+productsService.delete("/:id", workerAuthMiddleware, async (c) => {
+  try {
+    const id = c.req.param("id");
+    const result = await c.env.DB.prepare("DELETE FROM products WHERE id = ?")
+      .bind(id)
+      .run();
+
+    if (!result.success || Number(result.meta?.changes ?? 0) === 0) {
+      return c.json({ success: false, error: "Product not found." }, 404);
+    }
+
+    return c.json({ success: true, message: "Product deleted successfully." });
+  } catch (error) {
+    console.error("Worker product delete failed:", error);
+    return c.json({ success: false, error: "Unable to delete product." }, 500);
   }
 });
 
