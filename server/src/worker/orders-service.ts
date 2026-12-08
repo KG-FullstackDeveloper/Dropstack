@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import type { WorkerEnvironment } from "./types";
 import {
+  accountAuthMiddleware,
   workerAuthMiddleware,
   customerAuthMiddleware,
 } from "./auth";
@@ -9,21 +10,23 @@ import {
 const ordersService = new Hono<WorkerEnvironment>();
 
 // Platform-owner order list.
-ordersService.get("/", workerAuthMiddleware, async (c) => {
+ordersService.get("/", accountAuthMiddleware, async (c) => {
   try {
-    if (c.get("adminRole") !== "platform_owner") {
-      return c.json(
-        { success: false, error: "Platform-owner access required." },
-        403,
-      );
-    }
-
-    const result = await c.env.DB.prepare(
-      `SELECT *
-       FROM orders
-       ORDER BY created_at DESC, id DESC
-       LIMIT 250`,
-    ).all<Record<string, unknown>>();
+    const role = String(c.get("adminRole") || "").toLowerCase();
+    const customerId = c.get("customerId");
+    const result = role === "customer" && customerId
+      ? await c.env.DB.prepare(
+          `SELECT o.* FROM orders o
+           INNER JOIN stores s ON s.id=o.store_id
+           WHERE s.owner_customer_id=?
+           ORDER BY o.created_at DESC, o.id DESC LIMIT 250`,
+        ).bind(customerId).all<Record<string, unknown>>()
+      : role === "platform_owner"
+        ? await c.env.DB.prepare(
+            `SELECT * FROM orders ORDER BY created_at DESC, id DESC LIMIT 250`,
+          ).all<Record<string, unknown>>()
+        : null;
+    if (!result) return c.json({ success: false, error: "Order access is not available for this account." }, 403);
 
     if (!result.success) {
       throw new Error(result.error || "Order query failed.");

@@ -1,6 +1,6 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { WorkerEnvironment, ProductRecord, StoreRecord } from "./types";
-import { workerAuthMiddleware, customerAuthMiddleware } from "./auth";
+import { accountAuthMiddleware, workerAuthMiddleware, customerAuthMiddleware } from "./auth";
 import { parseJson } from "./db";
 
 const storesService = new Hono<WorkerEnvironment>();
@@ -31,6 +31,66 @@ function publicProduct(product: ProductRecord) {
 }
 async function getStore(db: WorkerEnvironment["Bindings"]["DB"], id: string) {
   return db.prepare("SELECT * FROM stores WHERE id = ? LIMIT 1").bind(id).first<StoreRecord>();
+}
+
+function makeSlug(value: string): string {
+  return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 55) || "my-store";
+}
+
+export async function ensureOwnerStore(c: Context<WorkerEnvironment>, customerId: string): Promise<void> {
+  const existing = await c.env.DB.prepare(
+    "SELECT id FROM stores WHERE owner_customer_id = ? LIMIT 1",
+  ).bind(customerId).first<{ id: string }>();
+  if (existing) return;
+
+  const workspace = await c.env.DB.prepare(
+    `SELECT id FROM account_workspaces
+     WHERE owner_customer_id = ? AND workspace_type IN ('dropship_meo', 'digital_products') AND status = 'active'
+     LIMIT 1`,
+  ).bind(customerId).first<{ id: string }>();
+  if (!workspace) return;
+
+  const customer = await c.env.DB.prepare(
+    "SELECT name, company FROM platform_customers WHERE id = ? LIMIT 1",
+  ).bind(customerId).first<{ name: string | null; company: string | null }>();
+  const storeName = (customer?.company || `${customer?.name || "My"} Store`).trim().slice(0, 120);
+  const id = `store_${crypto.randomUUID()}`;
+  const slug = `${makeSlug(storeName)}-${crypto.randomUUID().slice(0, 6)}`;
+  const now = new Date().toISOString();
+
+  await c.env.DB.prepare(
+    `INSERT INTO stores (id, name, slug, niche, status, created_at, updated_at, owner_customer_id)
+     VALUES (?, ?, ?, 'General', 'Draft', ?, ?, ?)`,
+  ).bind(id, storeName, slug, now, now, customerId).run();
+
+  await c.env.DB.prepare(
+    `INSERT OR IGNORE INTO store_config
+     (id, name, description, logo_url, favicon_url, theme_id, navigation, settings,
+      primary_color, accent_color, font_family, updated_at)
+     VALUES (?, ?, ?, NULL, NULL, 'meo-default', ?, ?, '#064e3b', '#10b981', 'Inter', ?)`,
+  ).bind(
+    id,
+    storeName,
+    `${storeName} storefront`,
+    JSON.stringify([
+      { id: "home", label: "Home", href: "/", enabled: true },
+      { id: "products", label: "Products", href: "/products", enabled: true },
+      { id: "contact", label: "Contact", href: "/contact", enabled: true },
+    ]),
+    JSON.stringify({ showRelatedProducts: true, showContactPage: true, showCatalogPage: true, showCartPage: true, showSearch: true, showNewsletter: true, showTestimonials: true, showTrustBadges: true, showAnnouncementBar: true, stickyHeader: true, darkMode: false }),
+    now,
+  ).run();
+}
+
+async function canAccessStore(c: Context<WorkerEnvironment>, storeId: string): Promise<boolean> {
+  const role = String(c.get("adminRole") || "").toLowerCase();
+  if (role === "platform_owner") return true;
+  const customerId = c.get("customerId");
+  if (role !== "customer" || !customerId) return false;
+  const owned = await c.env.DB.prepare(
+    "SELECT id FROM stores WHERE id = ? AND owner_customer_id = ? LIMIT 1",
+  ).bind(storeId, customerId).first<{ id: string }>();
+  return Boolean(owned);
 }
 
 // Public storefront endpoints stay unauthenticated.
@@ -70,9 +130,20 @@ storesService.get("/public/:slug/products", async (c) => {
 });
 
 // Platform-owner and merchant lists.
-storesService.get("/", workerAuthMiddleware, async (c) => {
+storesService.get("/", accountAuthMiddleware, async (c) => {
   try {
-    if (c.get("adminRole") !== "platform_owner") return c.json({ success: false, error: "Only the platform owner can view all stores." }, 403);
+    const role = String(c.get("adminRole") || "").toLowerCase();
+    const customerId = c.get("customerId");
+    if (role === "customer" && customerId) {
+      await ensureOwnerStore(c, customerId);
+      const owned = await c.env.DB.prepare(
+        `SELECT s.* FROM stores s LEFT JOIN store_registry_metadata m ON m.store_id=s.id
+         WHERE s.owner_customer_id=? AND COALESCE(m.archived,0)=0 ORDER BY s.created_at DESC`,
+      ).bind(customerId).all<StoreRecord>();
+      if (!owned.success) throw new Error(owned.error || "Merchant store query failed.");
+      return c.json({ success: true, data: owned.results ?? [] });
+    }
+    if (role !== "platform_owner") return c.json({ success: false, error: "Store access is not available for this account." }, 403);
     const result = await c.env.DB.prepare(
       `SELECT s.* FROM stores s LEFT JOIN store_registry_metadata m ON m.store_id=s.id
        WHERE COALESCE(m.archived,0)=0 ORDER BY s.created_at DESC`,
@@ -89,6 +160,7 @@ storesService.get("/mine", customerAuthMiddleware, async (c) => {
   try {
     const customerId = c.get("customerId");
     if (!customerId) return c.json({ success: false, error: "Merchant authentication is required." }, 401);
+    await ensureOwnerStore(c, customerId);
     const result = await c.env.DB.prepare(
       `SELECT s.* FROM stores s LEFT JOIN store_registry_metadata m ON m.store_id=s.id
        WHERE s.owner_customer_id=? AND COALESCE(m.archived,0)=0 ORDER BY s.created_at DESC`,
@@ -103,9 +175,9 @@ storesService.get("/mine", customerAuthMiddleware, async (c) => {
 
 // Admin endpoints. These were missing from the Worker implementation and are
 // required by the existing Stores dashboard.
-storesService.get("/:id/products", workerAuthMiddleware, async (c) => {
+storesService.get("/:id/products", accountAuthMiddleware, async (c) => {
   try {
-    if (c.get("adminRole") !== "platform_owner") return c.json({ success: false, error: "Forbidden." }, 403);
+    if (!(await canAccessStore(c, c.req.param("id")))) return c.json({ success: false, error: "Forbidden." }, 403);
     const id = c.req.param("id");
     if (!(await getStore(c.env.DB, id))) return c.json({ success: false, error: "Store not found." }, 404);
     const result = await c.env.DB.prepare(
@@ -123,9 +195,9 @@ storesService.get("/:id/products", workerAuthMiddleware, async (c) => {
   }
 });
 
-storesService.get("/:id", workerAuthMiddleware, async (c) => {
+storesService.get("/:id", accountAuthMiddleware, async (c) => {
   try {
-    if (c.get("adminRole") !== "platform_owner") return c.json({ success: false, error: "Forbidden." }, 403);
+    if (!(await canAccessStore(c, c.req.param("id")))) return c.json({ success: false, error: "Forbidden." }, 403);
     const store = await getStore(c.env.DB, c.req.param("id"));
     if (!store) return c.json({ success: false, error: "Store not found." }, 404);
     return c.json({ success: true, data: store });
@@ -135,9 +207,9 @@ storesService.get("/:id", workerAuthMiddleware, async (c) => {
   }
 });
 
-storesService.patch("/:id", workerAuthMiddleware, async (c) => {
+storesService.patch("/:id", accountAuthMiddleware, async (c) => {
   try {
-    if (c.get("adminRole") !== "platform_owner") return c.json({ success: false, error: "Forbidden." }, 403);
+    if (!(await canAccessStore(c, c.req.param("id")))) return c.json({ success: false, error: "Forbidden." }, 403);
     const id = c.req.param("id");
     const current = await getStore(c.env.DB, id);
     if (!current) return c.json({ success: false, error: "Store not found." }, 404);
@@ -183,9 +255,9 @@ storesService.patch("/:id", workerAuthMiddleware, async (c) => {
   }
 });
 
-storesService.put("/:id/products", workerAuthMiddleware, async (c) => {
+storesService.put("/:id/products", accountAuthMiddleware, async (c) => {
   try {
-    if (c.get("adminRole") !== "platform_owner") return c.json({ success: false, error: "Forbidden." }, 403);
+    if (!(await canAccessStore(c, c.req.param("id")))) return c.json({ success: false, error: "Forbidden." }, 403);
     const id = c.req.param("id");
     if (!(await getStore(c.env.DB, id))) return c.json({ success: false, error: "Store not found." }, 404);
     const body = await c.req.json<{ productIds?: unknown }>();
@@ -203,9 +275,9 @@ storesService.put("/:id/products", workerAuthMiddleware, async (c) => {
   }
 });
 
-storesService.delete("/:id", workerAuthMiddleware, async (c) => {
+storesService.delete("/:id", accountAuthMiddleware, async (c) => {
   try {
-    if (c.get("adminRole") !== "platform_owner") return c.json({ success: false, error: "Forbidden." }, 403);
+    if (!(await canAccessStore(c, c.req.param("id")))) return c.json({ success: false, error: "Forbidden." }, 403);
     const id = c.req.param("id");
     if (id === "default") return c.json({ success: false, error: "The default store cannot be archived." }, 400);
     if (!(await getStore(c.env.DB, id))) return c.json({ success: false, error: "Store not found." }, 404);

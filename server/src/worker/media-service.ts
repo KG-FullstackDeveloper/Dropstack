@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { WorkerEnvironment } from "./types";
-import { workerAuthMiddleware } from "./auth";
+import { accountAuthMiddleware } from "./auth";
 
 export type CloudinaryResourceType = "image" | "video";
 
@@ -57,7 +57,7 @@ async function createCloudinarySignature(payload: string): Promise<string> {
 }
 
 const mediaService = new Hono<WorkerEnvironment>();
-mediaService.use("*", workerAuthMiddleware);
+mediaService.use("*", accountAuthMiddleware);
 
 mediaService.post("/signature", async (c) => {
   const cloudName = (c.env.CLOUDINARY_CLOUD_NAME || "").trim();
@@ -99,10 +99,11 @@ mediaService.post("/signature", async (c) => {
     );
   }
 
-  const scope = normalizeResourceValue(
-    body.resource ?? body.scope ?? "products",
-  );
-  const folder = buildCloudinaryFolder(scope, resourceType);
+  const scope = normalizeResourceValue(body.resource ?? body.scope ?? "products");
+  const isCustomer = String(c.get("adminRole") || "").toLowerCase() === "customer";
+  const folder = isCustomer
+    ? `dropstack/customers/${String(c.get("customerId"))}/${scope}/${resourceType === "image" ? "images" : "videos"}`
+    : buildCloudinaryFolder(scope, resourceType);
   const publicId = normalizePublicId(body.publicId);
   const timestamp = Math.floor(Date.now() / 1000);
   const payloadParts = [`folder=${folder}`];
@@ -161,6 +162,12 @@ mediaService.post("/delete", async (c) => {
       ? body.resourceType
       : null;
   const publicId = normalizePublicId(body.publicId);
+  const isCustomer = String(c.get("adminRole") || "").toLowerCase() === "customer";
+  const customerPrefix = `dropstack/customers/${String(c.get("customerId"))}/`;
+
+  if (isCustomer && !publicId.startsWith(customerPrefix)) {
+    return c.json({ success: false, error: "You cannot delete media outside your account." }, 403);
+  }
 
   if (!resourceType || !publicId) {
     return c.json(

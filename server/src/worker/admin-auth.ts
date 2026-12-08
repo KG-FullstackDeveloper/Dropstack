@@ -63,6 +63,7 @@ export async function loginAdmin(c: Context<WorkerEnvironment>) {
         role: admin.role ?? "store_owner",
       },
       secret,
+      60 * 60 * 12, // 12-hour session lifetime
     );
 
     return c.json({
@@ -200,6 +201,7 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
         role: "platform_owner",
       },
       secret,
+      60 * 60 * 12, // 12-hour session lifetime
     );
 
     return c.json({

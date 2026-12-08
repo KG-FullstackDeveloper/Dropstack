@@ -15,6 +15,8 @@ import inventoryService from "./inventory-service";
 import discountsService from "./discounts-service";
 import ordersService from "./orders-service";
 import settingsService from "./settings-service";
+import storeConfigService from "./store-config-service";
+import businessHealthService from "./business-health-service";
 import mediaService from "./media-service";
 import workspacesService from "./workspaces-service";
 
@@ -143,6 +145,8 @@ routes.route("/inventory", inventoryService);
 routes.route("/discounts", discountsService);
 routes.route("/orders", ordersService);
 routes.route("/settings", settingsService);
+routes.route("/store", storeConfigService);
+routes.route("/business-health", businessHealthService);
 routes.route("/workspaces", workspacesService);
 
 export default routes;

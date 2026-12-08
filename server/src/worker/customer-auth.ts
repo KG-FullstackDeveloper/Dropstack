@@ -52,6 +52,7 @@ async function createSession(
       role: "customer",
     },
     secret,
+    60 * 60 * 12, // 12-hour customer session lifetime
   );
 
   return {

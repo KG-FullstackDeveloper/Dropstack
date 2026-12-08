@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import type { WorkerEnvironment, ProductRecord } from "./types";
-import { workerAuthMiddleware, customerAuthMiddleware } from "./auth";
+import { accountAuthMiddleware, workerAuthMiddleware, customerAuthMiddleware } from "./auth";
 import { parseJson } from "./db";
+import { ensureOwnerStore } from "./stores-service";
 
 const productsService = new Hono<WorkerEnvironment>();
 
@@ -236,11 +237,25 @@ productsService.get("/slug/:slug", async (c) => {
 });
 
 // GET /api/products/all — admin product catalog.
-productsService.get("/all", workerAuthMiddleware, async (c) => {
+productsService.get("/all", accountAuthMiddleware, async (c) => {
   try {
-    const result = await c.env.DB.prepare(
-      "SELECT * FROM products ORDER BY created_at DESC",
-    ).all<ProductRecord>();
+    const role = String(c.get("adminRole") || "").toLowerCase();
+    const customerId = c.get("customerId");
+    const result = role === "customer" && customerId
+      ? await c.env.DB.prepare(
+          `SELECT DISTINCT p.* FROM products p
+           WHERE EXISTS (
+             SELECT 1 FROM stores s
+             WHERE s.owner_customer_id = ?
+               AND (p.store_id = s.id OR EXISTS (
+                 SELECT 1 FROM store_products sp WHERE sp.store_id=s.id AND sp.product_id=p.id
+               ))
+           ) ORDER BY p.created_at DESC`,
+        ).bind(customerId).all<ProductRecord>()
+      : role === "platform_owner"
+        ? await c.env.DB.prepare("SELECT * FROM products ORDER BY created_at DESC").all<ProductRecord>()
+        : null;
+    if (!result) return c.json({ success: false, error: "Product access is not available for this account." }, 403);
 
     if (!result.success) {
       throw new Error(result.error || "Admin product query failed.");
@@ -355,9 +370,22 @@ productsService.get("/admin/mine", customerAuthMiddleware, async (c) => {
   }
 });
 
-productsService.post("/", workerAuthMiddleware, async (c) => {
+productsService.post("/", accountAuthMiddleware, async (c) => {
   try {
     const body = (await c.req.json()) as Record<string, unknown>;
+    const role = String(c.get("adminRole") || "").toLowerCase();
+    if (role === "customer") {
+      const customerId = c.get("customerId");
+      if (!customerId) return c.json({ success: false, error: "Merchant authentication is required." }, 401);
+      await ensureOwnerStore(c, customerId);
+      const ownedStore = await c.env.DB.prepare(
+        "SELECT id FROM stores WHERE owner_customer_id=? ORDER BY created_at ASC LIMIT 1",
+      ).bind(customerId).first<{ id: string }>();
+      if (!ownedStore) return c.json({ success: false, error: "Activate your Dropship workspace before adding products." }, 403);
+      body.store_id = ownedStore.id;
+    } else if (role !== "platform_owner") {
+      return c.json({ success: false, error: "Product management access is not available for this account." }, 403);
+    }
 
     const mediaError = validateProductMedia(body);
     if (mediaError) {
@@ -524,9 +552,10 @@ productsService.get("/:id", async (c) => {
   }
 });
 
-productsService.patch("/:id", workerAuthMiddleware, async (c) => {
+productsService.patch("/:id", accountAuthMiddleware, async (c) => {
   try {
     const id = c.req.param("id");
+    const role = String(c.get("adminRole") || "").toLowerCase();
     const existing = await c.env.DB.prepare(
       "SELECT * FROM products WHERE id = ? LIMIT 1",
     )
@@ -535,6 +564,19 @@ productsService.patch("/:id", workerAuthMiddleware, async (c) => {
 
     if (!existing) {
       return c.json({ success: false, error: "Product not found." }, 404);
+    }
+    if (role === "customer") {
+      const customerId = c.get("customerId");
+      const owned = customerId ? await c.env.DB.prepare(
+        `SELECT p.id FROM products p WHERE p.id=? AND (
+          EXISTS (SELECT 1 FROM stores s WHERE s.id=p.store_id AND s.owner_customer_id=?)
+          OR EXISTS (SELECT 1 FROM store_products sp INNER JOIN stores s ON s.id=sp.store_id
+                     WHERE sp.product_id=p.id AND s.owner_customer_id=?)
+        ) LIMIT 1`,
+      ).bind(id, customerId, customerId).first<{ id: string }>() : null;
+      if (!owned) return c.json({ success: false, error: "You cannot edit a product outside your store." }, 403);
+    } else if (role !== "platform_owner") {
+      return c.json({ success: false, error: "Product management access is not available for this account." }, 403);
     }
 
     const body = (await c.req.json()) as Record<string, unknown>;
@@ -665,7 +707,7 @@ productsService.patch("/:id", workerAuthMiddleware, async (c) => {
         ),
         Number(Boolean(body.active ?? existing.active ?? true)),
         new Date().toISOString(),
-        nullableString(body.store_id) || existing.store_id || null,
+        role === "customer" ? (existing.store_id || null) : (nullableString(body.store_id) || existing.store_id || null),
         id,
       )
       .run();
@@ -701,9 +743,26 @@ productsService.patch("/:id", workerAuthMiddleware, async (c) => {
   }
 });
 
-productsService.delete("/:id", workerAuthMiddleware, async (c) => {
+productsService.delete("/:id", accountAuthMiddleware, async (c) => {
   try {
     const id = c.req.param("id");
+    const role = String(c.get("adminRole") || "").toLowerCase();
+    const existing = await c.env.DB.prepare("SELECT id FROM products WHERE id=? LIMIT 1")
+      .bind(id).first<{ id: string }>();
+    if (!existing) return c.json({ success: false, error: "Product not found." }, 404);
+    if (role === "customer") {
+      const customerId = c.get("customerId");
+      const owned = customerId ? await c.env.DB.prepare(
+        `SELECT p.id FROM products p WHERE p.id=? AND (
+          EXISTS (SELECT 1 FROM stores s WHERE s.id=p.store_id AND s.owner_customer_id=?)
+          OR EXISTS (SELECT 1 FROM store_products sp INNER JOIN stores s ON s.id=sp.store_id
+                     WHERE sp.product_id=p.id AND s.owner_customer_id=?)
+        ) LIMIT 1`,
+      ).bind(id, customerId, customerId).first<{ id: string }>() : null;
+      if (!owned) return c.json({ success: false, error: "You cannot delete a product outside your store." }, 403);
+    } else if (role !== "platform_owner") {
+      return c.json({ success: false, error: "Product management access is not available for this account." }, 403);
+    }
     const result = await c.env.DB.prepare("DELETE FROM products WHERE id = ?")
       .bind(id)
       .run();

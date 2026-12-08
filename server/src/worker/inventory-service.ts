@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import type { WorkerEnvironment } from "./types";
 import {
+  accountAuthMiddleware,
   workerAuthMiddleware,
   customerAuthMiddleware,
 } from "./auth";
@@ -9,21 +10,27 @@ import {
 const inventoryService = new Hono<WorkerEnvironment>();
 
 // GET /api/inventory — platform-owner inventory history.
-inventoryService.get("/", workerAuthMiddleware, async (c) => {
+inventoryService.get("/", accountAuthMiddleware, async (c) => {
   try {
-    if (c.get("adminRole") !== "platform_owner") {
-      return c.json(
-        { success: false, error: "Platform-owner access required." },
-        403,
-      );
-    }
-
-    const result = await c.env.DB.prepare(
-      `SELECT *
-       FROM inventory_movements
-       ORDER BY created_at DESC
-       LIMIT 250`,
-    ).all<Record<string, unknown>>();
+    const role = String(c.get("adminRole") || "").toLowerCase();
+    const customerId = c.get("customerId");
+    const result = role === "customer" && customerId
+      ? await c.env.DB.prepare(
+          `SELECT im.* FROM inventory_movements im
+           WHERE EXISTS (
+             SELECT 1 FROM products p WHERE p.id=im.product_id AND (
+               EXISTS (SELECT 1 FROM stores s WHERE s.id=p.store_id AND s.owner_customer_id=?)
+               OR EXISTS (SELECT 1 FROM store_products sp INNER JOIN stores s ON s.id=sp.store_id
+                          WHERE sp.product_id=p.id AND s.owner_customer_id=?)
+             )
+           ) ORDER BY im.created_at DESC LIMIT 250`,
+        ).bind(customerId, customerId).all<Record<string, unknown>>()
+      : role === "platform_owner"
+        ? await c.env.DB.prepare(
+            `SELECT * FROM inventory_movements ORDER BY created_at DESC LIMIT 250`,
+          ).all<Record<string, unknown>>()
+        : null;
+    if (!result) return c.json({ success: false, error: "Inventory access is not available for this account." }, 403);
 
     if (!result.success) {
       throw new Error(result.error || "Inventory query failed.");

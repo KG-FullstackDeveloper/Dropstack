@@ -49,9 +49,16 @@ async function handleResponse<T>(response: Response): Promise<T> {
 
 /** Attach the logged-in admin's token to protected requests. */
 function adminHeaders(): HeadersInit {
-  const token = localStorage.getItem("admin_token");
-
+  const customerToken = localStorage.getItem("customer_token");
+  const adminToken = localStorage.getItem("admin_token");
+  const token = adminToken || customerToken;
   return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+function storeConfigEndpoint(): string {
+  return localStorage.getItem("customer_token") && !localStorage.getItem("admin_token")
+    ? `${API_URL}/api/store/mine`
+    : `${API_URL}/api/store`;
 }
 
 /** Retrieve global products for platform-level features. */
@@ -153,10 +160,9 @@ export async function confirmOrder(
 
 /** Retrieve the default store configuration. */
 export async function getStoreConfig(): Promise<StoreConfig> {
-  const response = await fetch(`${API_URL}/api/store`, {
-    headers: {
-      ...adminHeaders(),
-    },
+  const response = await fetch(storeConfigEndpoint(), {
+    headers: { ...adminHeaders() },
+    credentials: "include",
   });
 
   return handleResponse<StoreConfig>(response);
@@ -166,12 +172,10 @@ export async function getStoreConfig(): Promise<StoreConfig> {
 export async function updateStoreConfig(
   store: StoreConfig,
 ): Promise<StoreConfig> {
-  const response = await fetch(`${API_URL}/api/store`, {
+  const response = await fetch(storeConfigEndpoint(), {
     method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      ...adminHeaders(),
-    },
+    headers: { "Content-Type": "application/json", ...adminHeaders() },
+    credentials: "include",
     body: JSON.stringify(store),
   });
 

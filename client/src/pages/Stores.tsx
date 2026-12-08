@@ -61,7 +61,7 @@ async function apiRequest<T>(
   init: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  const token = localStorage.getItem("admin_token");
+  const token = localStorage.getItem("admin_token") || localStorage.getItem("customer_token");
 
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
@@ -71,7 +71,12 @@ async function apiRequest<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const isMerchant = !localStorage.getItem("admin_token") && Boolean(localStorage.getItem("customer_token"));
+  let requestEndpoint = endpoint;
+  if (isMerchant && endpoint.startsWith("/store/")) {
+    requestEndpoint = endpoint.replace(/^\/store\//, "/store/mine/");
+  }
+  const response = await fetch(`${API_BASE}${requestEndpoint}`, {
     ...init,
     headers,
     credentials: "include",
@@ -216,7 +221,8 @@ export default function Stores() {
     setProductsLoading(true);
 
     try {
-      const response = await apiRequest<unknown>("/products");
+      const isMerchant = !localStorage.getItem("admin_token") && Boolean(localStorage.getItem("customer_token"));
+      const response = await apiRequest<unknown>(isMerchant ? "/products/all" : "/products");
       setProducts(unwrapList<Product>(response));
     } catch (err) {
       setError(

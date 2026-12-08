@@ -166,11 +166,20 @@ function normalizeAdminProduct(product: Product): AdminProduct {
 /* -------------------------------------------------------------------------- */
 
 function getToken(): string | null {
-  return localStorage.getItem("admin_token");
+  // CEO sessions stay separate; merchant dashboard requests use their customer session.
+  return localStorage.getItem("admin_token") || localStorage.getItem("customer_token");
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
+  const isWorkerApi = API_ORIGIN.includes(":8787") || API_ORIGIN.includes("workers.dev");
+  const isCustomerSession = !localStorage.getItem("admin_token") && Boolean(localStorage.getItem("customer_token"));
+  let requestPath = path;
+  if (isWorkerApi && path === "/admin/orders") requestPath = "/orders";
+  if (isWorkerApi && isCustomerSession && path === "/store") requestPath = "/store/mine";
+  if (isWorkerApi && isCustomerSession && /^\/orders\/[^/?]+$/.test(path)) {
+    requestPath = path.replace(/^\/orders\//, "/orders/mine/");
+  }
   const headers = new Headers(options.headers);
 
   if (
@@ -185,7 +194,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.set("Authorization", "Bearer " + token);
   }
 
-  const response = await fetch(API_URL + path, {
+  const response = await fetch(API_URL + requestPath, {
     ...options,
     headers,
     credentials: "include",
@@ -229,7 +238,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       path === "/auth/forgot-password/reset";
 
     if (response.status === 401 && !isAuthRequest) {
-      localStorage.removeItem("admin_token");
+      if (isCustomerSession) {
+        localStorage.removeItem("customer_token");
+        window.dispatchEvent(new Event("meo:customer-auth-changed"));
+        errorMessage = "Your session has expired. Please log in again.";
+      } else {
+        localStorage.removeItem("admin_token");
+      }
     }
 
     throw new Error(details ? errorMessage + " " + details : errorMessage);

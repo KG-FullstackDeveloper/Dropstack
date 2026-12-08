@@ -1,5 +1,0 @@
-Dropstack workspace routing rollback
-
-This archive restores the exact three files captured from the project before the workspace-routing patch was installed.
-
-Extract into the project root and allow replacement of matching files. This removes the routing additions made by the workspace-routing patch. It does not delete existing authentication pages or change login/register page source files.
