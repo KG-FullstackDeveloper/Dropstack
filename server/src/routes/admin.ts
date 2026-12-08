@@ -8,6 +8,7 @@ import {
 } from "../data/analytics";
 import { visitorLocations as trackedVisitors } from "../data/visitors";
 import { authMiddleware } from "../middleware/auth";
+import { recordAuditEvent } from "../services/auditLogService";
 
 const admin = new Hono();
 admin.use("*", authMiddleware);
@@ -30,7 +31,7 @@ const platformOwnerMiddleware = async (c: any, next: () => Promise<void>) => {
 
 admin.use("/platform-owner/*", platformOwnerMiddleware);
 
-admin.post("/system-reset", async (c) => {
+admin.post("/system-reset", platformOwnerMiddleware, async (c) => {
   let body: { workspace?: unknown; confirmation?: unknown };
 
   try {
@@ -171,6 +172,16 @@ admin.post("/system-reset", async (c) => {
     analyticsSeries.splice(0, analyticsSeries.length);
     analyticsVisitors.splice(0, analyticsVisitors.length);
     trackedVisitors.splice(0, trackedVisitors.length);
+
+    recordAuditEvent({
+      actorId: String((c as any).get("adminId") || "") || null,
+      actorRole: String((c as any).get("adminRole") || "platform_owner"),
+      action: "platform.global_data_reset",
+      resourceType: "workspace",
+      resourceId: "global",
+      metadata: counts,
+      ipAddress: c.req.header("x-forwarded-for") || c.req.header("x-real-ip") || null,
+    });
 
     return c.json({ success: true, data: counts });
   } catch (error) {
@@ -362,6 +373,26 @@ admin.get("/platform-owner/customers", (c) => {
   }>;
 
   return c.json({ success: true, data: customers });
+});
+
+admin.get("/platform-owner/audit-logs", (c) => {
+  const requestedLimit = Number(c.req.query("limit") || 100);
+  const limit = Math.min(Math.max(Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : 100, 1), 250);
+  const rows = db.prepare(`SELECT id, actor_id AS actorId, actor_role AS actorRole,
+    workspace_id AS workspaceId, action, resource_type AS resourceType,
+    resource_id AS resourceId, metadata_json AS metadataJson,
+    ip_address AS ipAddress, created_at AS createdAt
+    FROM audit_logs ORDER BY created_at DESC LIMIT ?`).all(limit) as Array<Record<string, unknown> & { metadataJson: string }>;
+
+  return c.json({
+    success: true,
+    data: rows.map(({ metadataJson, ...row }) => ({
+      ...row,
+      metadata: (() => {
+        try { return JSON.parse(metadataJson); } catch { return {}; }
+      })(),
+    })),
+  });
 });
 
 admin.post("/platform-owner/customers", async (c) => {

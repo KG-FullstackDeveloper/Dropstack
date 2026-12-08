@@ -26,6 +26,7 @@ import contact from "./routes/contact";
 import tracking from "./routes/tracking";
 import media from "./routes/media";
 import discounts from "./routes/discounts";
+import workspaces from "./routes/workspaces";
 
 import { authMiddleware } from "./middleware/auth";
 import { rateLimit } from "./middleware/rateLimit";
@@ -160,6 +161,7 @@ app.use("/api/customers/*", authMiddleware);
 app.use("/api/analytics/*", authMiddleware);
 app.use("/api/business-health/*", authMiddleware);
 app.use("/api/ai/*", authMiddleware);
+app.use("/api/workspaces/*", authMiddleware);
 
 /* --------------------------------------------------
    Admin and store routes
@@ -190,6 +192,7 @@ app.route("/api/stores/", stores);
 app.route("/api/analytics", analytics);
 app.route("/api/business-health", businessHealth);
 app.route("/api/ai", ai);
+app.route("/api/workspaces", workspaces);
 
 /* --------------------------------------------------
    Nigeria ecommerce API

@@ -652,7 +652,12 @@ test("global reset requires confirmation and preserves Nigeria data and admin lo
   assert.equal(unauthed.status, 401);
 
   const token = jwt.default.sign(
-    { id: "admin-test", email: "test@example.invalid", name: "Test Admin" },
+    {
+      id: "admin-test",
+      email: "test@example.invalid",
+      name: "Test Admin",
+      role: "platform_owner",
+    },
     process.env.JWT_SECRET!,
   );
   const wrongWorkspace = await admin.request("http://localhost/system-reset", {

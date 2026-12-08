@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/products.test.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
     "staging:init-admin": "node scripts/init-staging-admin.mjs",
     "backup": "tsx scripts/backup.ts"
   },

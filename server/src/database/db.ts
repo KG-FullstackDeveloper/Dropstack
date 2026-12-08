@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import bcryptjs from "bcryptjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runSqliteMigrations } from "./migrations";
 
 const DB_PATH = process.env.DATABASE_PATH
   ? path.resolve(process.env.DATABASE_PATH)
@@ -622,6 +623,14 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_stores_status
   ON stores(status);
 `);
+
+ensureColumn(
+  "platform_customers",
+  "current_workspace_type",
+  "TEXT NOT NULL DEFAULT 'dropship_meo'",
+);
+
+runSqliteMigrations(db);
 
 db.exec(`
   UPDATE stores

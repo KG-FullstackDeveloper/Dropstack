@@ -74,6 +74,37 @@ const getDefaultStoreConfig = (c: any) => {
 store.get("/", getDefaultStoreConfig);
 store.get("", getDefaultStoreConfig);
 
+// Customer storefront settings are isolated from the platform owner's default store.
+store.get("/mine", (c: any) => {
+  const customerId = String(c.get("customerId") || "").trim();
+  if (!customerId) return c.json({ success: false, error: "Customer sign-in required." }, 401);
+  try {
+    const row = db.prepare("SELECT config_json FROM customer_store_config WHERE customer_id = ?")
+      .get(customerId) as { config_json: string } | undefined;
+    return c.json({ success: true, data: row ? parseJson(row.config_json, {}) : readConfig() });
+  } catch (error) {
+    console.error("Load customer store configuration failed:", error);
+    return c.json({ success: false, error: "Unable to load store configuration." }, 500);
+  }
+});
+
+store.put("/mine", async (c: any) => {
+  const customerId = String(c.get("customerId") || "").trim();
+  if (!customerId) return c.json({ success: false, error: "Customer sign-in required." }, 401);
+  try {
+    const body = await c.req.json() as Record<string, unknown>;
+    const now = new Date().toISOString();
+    const data = { ...body, id: customerId, updatedAt: now };
+    db.prepare(`INSERT INTO customer_store_config (customer_id, config_json, updated_at)
+      VALUES (?, ?, ?) ON CONFLICT(customer_id) DO UPDATE SET config_json = excluded.config_json, updated_at = excluded.updated_at`)
+      .run(customerId, JSON.stringify(data), now);
+    return c.json({ success: true, data });
+  } catch (error) {
+    console.error("Save customer store configuration failed:", error);
+    return c.json({ success: false, error: "Unable to save store configuration." }, 500);
+  }
+});
+
 // PUT /api/store — update only the store configuration, never the store registry.
 const saveDefaultStoreConfig = async (c: any) => {
   if (String(c.get("adminRole") || "").toLowerCase() === "customer") {

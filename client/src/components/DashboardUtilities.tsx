@@ -300,8 +300,8 @@ export function DashboardFAB({
             Switch Dashboard
           </Link>
 
-          <a
-            href="mailto:support@example.com"
+          <Link
+            to="/contact"
             onClick={() =>
               setOpen(false)
             }
@@ -309,7 +309,7 @@ export function DashboardFAB({
           >
             <HelpCircle size={17} />
             Support
-          </a>
+          </Link>
         </div>
       )}
 

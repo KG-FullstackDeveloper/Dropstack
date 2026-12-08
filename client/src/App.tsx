@@ -58,8 +58,8 @@ function SEOManager() {
       path.startsWith("/nigeria-admin/") ||
       path.startsWith("/customer/") ||
       path === "/workspaces" ||
-      path.startsWith("/digital-products") ||
-      path.startsWith("/affiliate");
+      path === "/digital-products" ||
+      path === "/affiliate";
 
     const knownExactPaths = new Set([
       "/",
@@ -267,6 +267,11 @@ export default function App() {
             path="/admin/login"
             element={<AdminLogin />}
           />
+
+          {/* Preserve commonly shared legacy links without sending users to 404. */}
+          <Route path="/login" element={<Navigate to="/admin/login" replace />} />
+          <Route path="/dashboard" element={<Navigate to="/admin" replace />} />
+          <Route path="/admin/settings" element={<Navigate to="/admin?settings=general" replace />} />
 
           {/* Backward compatibility: business management now lives inside MEO Settings. */}
           <Route
