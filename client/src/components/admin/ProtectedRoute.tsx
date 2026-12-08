@@ -1,3 +1,4 @@
+
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 
@@ -30,6 +31,7 @@ export default function ProtectedRoute({
     );
   }
 
+  // No authenticated account: send the visitor to login.
   if (!admin && !customer) {
     return (
       <Navigate
@@ -40,17 +42,31 @@ export default function ProtectedRoute({
     );
   }
 
-  // Customer accounts can enter the shared dashboard only.
+  // Customer accounts must never enter administrator routes.
   if (customer && !admin) {
     if (requiredRole || !allowCustomer) {
-      return <Navigate to="/admin" replace />;
+      return <Navigate to="/customer/dashboard" replace />;
     }
 
     return <>{children}</>;
   }
 
-  // Admin-only role checks.
-  if (requiredRole && admin?.role !== requiredRole) {
+  const role = String(admin?.role ?? "")
+    .trim()
+    .toLowerCase();
+
+  // Reject unexpected or missing administrator roles.
+  if (!["platform_owner", "store_owner"].includes(role)) {
+    return <Navigate to="/admin/login" replace />;
+  }
+
+  // CEO-only routes require the platform owner role.
+  if (requiredRole === "platform_owner" && role !== "platform_owner") {
+    return <Navigate to="/admin" replace />;
+  }
+
+  // Merchant-only routes require the store owner role.
+  if (requiredRole === "store_owner" && role !== "store_owner") {
     return <Navigate to="/admin" replace />;
   }
 

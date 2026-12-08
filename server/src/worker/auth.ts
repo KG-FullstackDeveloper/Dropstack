@@ -163,7 +163,7 @@ export async function verifyWorkerToken(
 }
 
 // Admin and store-owner authentication.
-// Customer tokens are rejected here and must use customerAuthMiddleware.
+// Only recognized administrator roles are accepted.
 export const workerAuthMiddleware: MiddlewareHandler<
   WorkerEnvironment
 > = async (c, next) => {
@@ -199,7 +199,7 @@ export const workerAuthMiddleware: MiddlewareHandler<
   const role =
     typeof payload.role === "string" && payload.role.trim()
       ? payload.role.trim().toLowerCase()
-      : "store_owner";
+      : "";
 
   if (!adminId || !payload.email) {
     return c.json(
@@ -208,7 +208,7 @@ export const workerAuthMiddleware: MiddlewareHandler<
     );
   }
 
-  if (role === "customer") {
+  if (!["platform_owner", "store_owner"].includes(role)) {
     return c.json(
       { success: false, error: "Administrator access required." },
       403,
@@ -284,7 +284,7 @@ export const customerAuthMiddleware: MiddlewareHandler<
   c.set("customerRole", "customer");
 
   await next();
-};
+}
 
 export function getAuthenticatedAdmin(
   c: Context<WorkerEnvironment>,
@@ -296,32 +296,56 @@ export function getAuthenticatedAdmin(
 }
 
 /**
- * Authenticates either a platform administrator or a signed merchant account.
+ * Authenticates a customer, platform administrator, or merchant account.
  * Services using this middleware MUST branch on adminRole and scope every
  * customer query to customerId. It never upgrades a customer token to admin.
  */
-export const accountAuthMiddleware: MiddlewareHandler<WorkerEnvironment> = async (c, next) => {
+export const accountAuthMiddleware: MiddlewareHandler<
+  WorkerEnvironment
+> = async (c, next) => {
   const authorization = c.req.header("Authorization") ?? "";
   const match = authorization.match(/^Bearer\s+(\S+)$/i);
 
   if (!match) {
-    return c.json({ success: false, error: "Authentication required." }, 401);
+    return c.json(
+      { success: false, error: "Authentication required." },
+      401,
+    );
   }
 
   const secret = c.env.JWT_SECRET;
+
   if (!secret || secret.length < 32) {
-    return c.json({ success: false, error: "Authentication is not configured." }, 503);
+    return c.json(
+      { success: false, error: "Authentication is not configured." },
+      503,
+    );
   }
 
   const payload = await verifyWorkerToken(match[1], secret);
+
   if (!payload) {
-    return c.json({ success: false, error: "Your session has expired. Please log in again." }, 401);
+    return c.json(
+      {
+        success: false,
+        error: "Your session has expired. Please log in again.",
+      },
+      401,
+    );
   }
 
   const id = payload.sub ?? payload.id;
   const role = String(payload.role ?? "").trim().toLowerCase();
-  if (!id || !payload.email || !["customer", "platform_owner", "store_owner"].includes(role)) {
-    return c.json({ success: false, error: "Invalid session." }, 401);
+
+  if (
+    !id ||
+    !payload.email ||
+    !["customer", "platform_owner", "store_owner"].includes(role)
+  ) {
+    return c.json(
+      { success: false, error: "Invalid session." },
+      401,
+    );
   }
 
   c.set("adminId", id);

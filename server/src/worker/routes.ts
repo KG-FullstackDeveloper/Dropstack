@@ -1,3 +1,4 @@
+
 import { Hono } from "hono";
 import type { WorkerEnvironment } from "./types";
 
@@ -7,6 +8,7 @@ import { loginCustomer, registerCustomer } from "./customer-auth";
 import aiService from "./ai-service";
 
 import adminService from "./admin-service";
+import contactService from "./contact-service";
 import productsService from "./products-service";
 import storesService from "./stores-service";
 import customersService from "./customers-service";
@@ -132,6 +134,10 @@ routes.get("/auth/me", workerAuthMiddleware, async (c) => {
     );
   }
 });
+
+// Public contact form.
+// This is deliberately separate from the CEO-only admin service.
+routes.route("/contact", contactService);
 
 // Application services
 routes.route("/ai", aiService);

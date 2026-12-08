@@ -27,6 +27,16 @@ interface PlatformSummary {
   totalStoreCapacity: number;
 }
 
+interface SupportMessage {
+  id: string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  status: "new" | "in_review" | "resolved";
+  created_at: string;
+}
+
 // Only authenticated platform owners can access these routes.
 const requirePlatformOwner = async (
   c: Context<WorkerEnvironment>,
@@ -279,17 +289,9 @@ adminService.post("/platform-owner/customers", async (c) => {
 
     await c.env.DB.prepare(
       `INSERT INTO platform_customers (
-         id,
-         name,
-         email,
-         company,
-         plan,
-         status,
-         subscription_expires_at,
-         store_limit,
-         stores_used,
-         created_at,
-         updated_at
+         id, name, email, company, plan, status,
+         subscription_expires_at, store_limit, stores_used,
+         created_at, updated_at
        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
       .bind(
@@ -309,12 +311,7 @@ adminService.post("/platform-owner/customers", async (c) => {
 
     const created = await c.env.DB.prepare(
       `SELECT
-         id,
-         name,
-         email,
-         company,
-         plan,
-         status,
+         id, name, email, company, plan, status,
          subscription_expires_at AS subscriptionExpiresAt,
          store_limit AS storeLimit,
          stores_used AS storesUsed,
@@ -337,13 +334,7 @@ adminService.post("/platform-owner/customers", async (c) => {
       );
     }
 
-    return c.json(
-      {
-        success: true,
-        data: created,
-      },
-      201,
-    );
+    return c.json({ success: true, data: created }, 201);
   } catch (error) {
     console.error("Platform owner customer creation failed:", error);
 
@@ -384,32 +375,18 @@ adminService.patch("/platform-owner/customers/:id", async (c) => {
       return c.json({ success: false, error: "Invalid customer update." }, 400);
     }
 
-    const existing = await c.env.DB.prepare(
-      `SELECT id FROM platform_customers WHERE id = ? LIMIT 1`,
-    )
-      .bind(id)
-      .first<{ id: string }>();
-
-    if (!existing) {
-      return c.json({ success: false, error: "Customer not found." }, 404);
-    }
-
     const current = await c.env.DB.prepare(
       `SELECT
-         name,
-         email,
-         company,
-         plan,
-         status,
+         id, name, email, company, plan, status,
          subscription_expires_at,
-         store_limit,
-         stores_used
+         store_limit
        FROM platform_customers
        WHERE id = ?
        LIMIT 1`,
     )
       .bind(id)
       .first<{
+        id: string;
         name: string;
         email: string;
         company: string | null;
@@ -417,19 +394,20 @@ adminService.patch("/platform-owner/customers/:id", async (c) => {
         status: string;
         subscription_expires_at: string | null;
         store_limit: number;
-        stores_used: number;
       }>();
 
-    const nextName = body.name?.trim() || current?.name || "";
-    const nextEmail = (
-      (body.email || current?.email || "").trim() || ""
-    ).toLowerCase();
-    const nextCompany = body.company?.trim() || current?.company || null;
-    const nextPlan = body.plan || current?.plan || "starter";
-    const nextStatus = body.status || current?.status || "active";
+    if (!current) {
+      return c.json({ success: false, error: "Customer not found." }, 404);
+    }
+
+    const nextName = body.name?.trim() || current.name;
+    const nextEmail = (body.email || current.email).trim().toLowerCase();
+    const nextCompany = body.company?.trim() || current.company || null;
+    const nextPlan = (body.plan || current.plan).trim().toLowerCase();
+    const nextStatus = (body.status || current.status).trim().toLowerCase();
     const nextExpiresAt =
-      body.subscriptionExpiresAt ?? current?.subscription_expires_at ?? null;
-    const nextStoreLimit = Number(body.storeLimit ?? current?.store_limit ?? 1);
+      body.subscriptionExpiresAt ?? current.subscription_expires_at;
+    const nextStoreLimit = Number(body.storeLimit ?? current.store_limit);
 
     const allowedPlans = ["starter", "growth", "professional", "scale"];
     const allowedStatuses = [
@@ -440,16 +418,56 @@ adminService.patch("/platform-owner/customers/:id", async (c) => {
       "banned",
     ];
 
-    if (!allowedPlans.includes(nextPlan.toLowerCase())) {
+    if (
+      !nextName ||
+      nextName.length > 150 ||
+      nextEmail.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)
+    ) {
+      return c.json(
+        { success: false, error: "Please provide valid customer details." },
+        400,
+      );
+    }
+
+    if (nextCompany && nextCompany.length > 200) {
+      return c.json(
+        { success: false, error: "Company name is too long." },
+        400,
+      );
+    }
+
+    if (!allowedPlans.includes(nextPlan)) {
       return c.json(
         { success: false, error: "Please select a valid customer plan." },
         400,
       );
     }
 
-    if (!allowedStatuses.includes(nextStatus.toLowerCase())) {
+    if (!allowedStatuses.includes(nextStatus)) {
       return c.json(
         { success: false, error: "Please select a valid customer status." },
+        400,
+      );
+    }
+
+    if (
+      !Number.isInteger(nextStoreLimit) ||
+      nextStoreLimit < 1 ||
+      nextStoreLimit > 1000
+    ) {
+      return c.json(
+        { success: false, error: "Store limit must be between 1 and 1000." },
+        400,
+      );
+    }
+
+    if (nextExpiresAt && Number.isNaN(Date.parse(nextExpiresAt))) {
+      return c.json(
+        {
+          success: false,
+          error: "Please provide a valid subscription expiry date.",
+        },
         400,
       );
     }
@@ -464,10 +482,10 @@ adminService.patch("/platform-owner/customers/:id", async (c) => {
         nextName,
         nextEmail,
         nextCompany,
-        nextPlan.toLowerCase(),
-        nextStatus.toLowerCase(),
+        nextPlan,
+        nextStatus,
         nextExpiresAt,
-        Number.isFinite(nextStoreLimit) ? nextStoreLimit : 1,
+        nextStoreLimit,
         new Date().toISOString(),
         id,
       )
@@ -475,12 +493,7 @@ adminService.patch("/platform-owner/customers/:id", async (c) => {
 
     const customer = await c.env.DB.prepare(
       `SELECT
-         id,
-         name,
-         email,
-         company,
-         plan,
-         status,
+         id, name, email, company, plan, status,
          subscription_expires_at AS subscriptionExpiresAt,
          store_limit AS storeLimit,
          stores_used AS storesUsed,
@@ -498,6 +511,92 @@ adminService.patch("/platform-owner/customers/:id", async (c) => {
     console.error("Platform owner customer update failed:", error);
     return c.json(
       { success: false, error: "Unable to update the customer account." },
+      500,
+    );
+  }
+});
+
+/* -------------------------------------------------------------------------- */
+/* CEO SUPPORT INBOX                                                          */
+/* -------------------------------------------------------------------------- */
+
+// GET /api/admin/support-messages
+adminService.get("/support-messages", async (c) => {
+  try {
+    const result = await c.env.DB.prepare(
+      `SELECT id, name, email, subject, message, status, created_at
+       FROM support_messages
+       ORDER BY created_at DESC`,
+    ).all<SupportMessage>();
+
+    return c.json({
+      success: true,
+      data: result.results ?? [],
+    });
+  } catch (error) {
+    console.error("Support messages retrieval failed:", error);
+    return c.json(
+      { success: false, error: "Unable to load support messages." },
+      500,
+    );
+  }
+});
+
+// PATCH /api/admin/support-messages/:id
+adminService.patch("/support-messages/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    const body = (await c.req.json().catch(() => null)) as {
+      status?: string;
+    } | null;
+
+    const allowedStatuses = ["new", "in_review", "resolved"];
+
+    if (!body || !allowedStatuses.includes(String(body.status))) {
+      return c.json(
+        {
+          success: false,
+          error: "Please provide a valid support message status.",
+        },
+        400,
+      );
+    }
+
+    const existing = await c.env.DB.prepare(
+      `SELECT id FROM support_messages WHERE id = ? LIMIT 1`,
+    )
+      .bind(id)
+      .first<{ id: string }>();
+
+    if (!existing) {
+      return c.json(
+        { success: false, error: "Support message not found." },
+        404,
+      );
+    }
+
+    await c.env.DB.prepare(
+      `UPDATE support_messages
+       SET status = ?, updated_at = ?
+       WHERE id = ?`,
+    )
+      .bind(body.status, new Date().toISOString(), id)
+      .run();
+
+    const updated = await c.env.DB.prepare(
+      `SELECT id, name, email, subject, message, status, created_at
+       FROM support_messages
+       WHERE id = ?
+       LIMIT 1`,
+    )
+      .bind(id)
+      .first<SupportMessage>();
+
+    return c.json({ success: true, data: updated });
+  } catch (error) {
+    console.error("Support message update failed:", error);
+    return c.json(
+      { success: false, error: "Unable to update support message." },
       500,
     );
   }
