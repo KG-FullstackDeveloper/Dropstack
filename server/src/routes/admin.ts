@@ -487,6 +487,16 @@ admin.post("/platform-owner/customers", async (c) => {
         }
       | undefined;
 
+    recordAuditEvent({
+      actorId: (c as any).get("adminId"),
+      actorRole: (c as any).get("adminRole") || "platform_owner",
+      action: "platform.customer_created",
+      resourceType: "platform_customer",
+      resourceId: id,
+      metadata: { plan, status },
+      ipAddress: c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || null,
+    });
+
     return c.json({ success: true, data: customer });
   } catch (error) {
     console.error("Failed to create platform customer:", error);
@@ -615,6 +625,21 @@ admin.patch("/platform-owner/customers/:id", async (c) => {
         updatedAt: string;
       }
     | undefined;
+
+  recordAuditEvent({
+    actorId: (c as any).get("adminId"),
+    actorRole: (c as any).get("adminRole") || "platform_owner",
+    action: "platform.customer_updated",
+    resourceType: "platform_customer",
+    resourceId: id,
+    metadata: {
+      previousPlan: current?.plan,
+      plan: nextPlan,
+      previousStatus: current?.status,
+      status: nextStatus,
+    },
+    ipAddress: c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || null,
+  });
 
   return c.json({ success: true, data: customer });
 });
