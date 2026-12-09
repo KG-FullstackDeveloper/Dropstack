@@ -183,8 +183,8 @@ export async function registerCustomer(input: {
   });
 
   if (result.token) {
-    // Keep a customer session separate from administrator sessions.
-    localStorage.removeItem("admin_token");
+    // Keep shopper and merchant sessions separate.
+    localStorage.removeItem("merchant_token");
     localStorage.setItem("customer_token", result.token);
     notifyCustomerAuthChanged();
   }
@@ -205,7 +205,7 @@ export async function loginCustomer(input: {
   });
 
   if (result.token) {
-    localStorage.removeItem("admin_token");
+    localStorage.removeItem("merchant_token");
     localStorage.setItem("customer_token", result.token);
     notifyCustomerAuthChanged();
   }

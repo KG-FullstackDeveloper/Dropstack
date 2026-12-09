@@ -9,6 +9,7 @@ import {
 
 import {
   login as apiLogin,
+  signup as apiSignup,
   logout as apiLogout,
   getMe,
   type AdminUser,
@@ -16,7 +17,6 @@ import {
 
 import {
   getCustomerSession,
-  logoutCustomer,
   type CustomerSession,
 } from "../services/customerApi";
 
@@ -32,6 +32,7 @@ interface AuthContextValue {
   customer: CustomerSession | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  signup: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
   refreshSession: () => Promise<void>;
 }
@@ -41,6 +42,7 @@ export const AuthContext = createContext<AuthContextValue>({
   customer: null,
   loading: true,
   login: async () => {},
+  signup: async () => {},
   logout: () => {},
   refreshSession: async () => {},
 });
@@ -59,39 +61,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(true);
 
     try {
-      const adminToken = localStorage.getItem("admin_token");
-      const customerToken = localStorage.getItem("customer_token");
+      const merchantToken = localStorage.getItem("merchant_token");
 
-      // Restore the administrator session when it is still current.
-      if (adminToken && !customerToken) {
+      // Merchant and shopper tokens are independent; never substitute one for
+      // the other when restoring a session.
+      if (merchantToken) {
         try {
-          const restoredAdmin = await getMe();
+          const restoredMerchant = await getMe();
 
           // Ignore results from an outdated request or changed session.
           if (requestId !== sessionRequestId.current) return;
 
-          const currentAdminToken = localStorage.getItem("admin_token");
-          const currentCustomerToken = localStorage.getItem("customer_token");
-
-          if (currentAdminToken !== adminToken || currentCustomerToken) {
+          if (localStorage.getItem("merchant_token") !== merchantToken) {
             return;
           }
 
           setAdmin({
-            ...restoredAdmin,
-            role: normalizeRole(restoredAdmin.role),
+            ...restoredMerchant,
+            role: normalizeRole(restoredMerchant.role),
           });
-
           setCustomer(null);
           return;
         } catch {
           if (requestId !== sessionRequestId.current) return;
 
-          // Only clear the token if it is still the token we checked.
-          if (localStorage.getItem("admin_token") === adminToken) {
-            localStorage.removeItem("admin_token");
+          if (localStorage.getItem("merchant_token") === merchantToken) {
+            localStorage.removeItem("merchant_token");
           }
-
           setAdmin(null);
         }
       }
@@ -121,7 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (requestId !== sessionRequestId.current) return;
 
           if (localStorage.getItem("customer_token") === currentCustomerToken) {
-            logoutCustomer();
+            localStorage.removeItem("customer_token");
           }
 
           setCustomer(null);
@@ -146,16 +142,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const handleCustomerAuthChange = () => {
       void refreshSession();
     };
+    const handleMerchantAuthChange = () => {
+      void refreshSession();
+    };
 
     window.addEventListener(
       "meo:customer-auth-changed",
       handleCustomerAuthChange,
+    );
+    window.addEventListener(
+      "meo:merchant-auth-changed",
+      handleMerchantAuthChange,
     );
 
     return () => {
       window.removeEventListener(
         "meo:customer-auth-changed",
         handleCustomerAuthChange,
+      );
+      window.removeEventListener(
+        "meo:merchant-auth-changed",
+        handleMerchantAuthChange,
       );
 
       // Invalidate pending requests when the provider unmounts.
@@ -170,12 +177,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoading(true);
 
     try {
-      // Keep administrator authentication separate from customer sessions.
-      logoutCustomer();
+      // Switching active accounts must not reuse a shopper's credentials.
+      localStorage.removeItem("customer_token");
 
       const result = await apiLogin(email, password);
-
-      localStorage.setItem("admin_token", result.token);
 
       setAdmin({
         ...result.admin,
@@ -188,15 +193,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function signup(name: string, email: string, password: string) {
+    sessionRequestId.current++;
+    setLoading(true);
+
+    try {
+      localStorage.removeItem("customer_token");
+      const result = await apiSignup(name, email, password);
+      setAdmin({
+        ...result.admin,
+        role: normalizeRole(result.admin.role),
+      });
+      setCustomer(null);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function logout() {
     // Prevent pending requests from restoring a logged-out session.
     sessionRequestId.current++;
 
-    localStorage.removeItem("admin_token");
-    logoutCustomer();
+    localStorage.removeItem("merchant_token");
 
     setAdmin(null);
-    setCustomer(null);
     setLoading(false);
 
     void apiLogout().catch(() => {});
@@ -209,6 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         customer,
         loading,
         login,
+        signup,
         logout,
         refreshSession,
       }}

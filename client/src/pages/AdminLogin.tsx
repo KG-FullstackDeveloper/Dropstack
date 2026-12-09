@@ -23,7 +23,6 @@ import {
   forgotPassword,
   verifyForgotPassword,
   resetForgotPassword,
-  signup,
 } from "../services/adminApi";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -33,7 +32,7 @@ const fieldClass =
   "w-full rounded-2xl border border-white/[0.12] bg-[#080d1b]/80 px-4 py-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-400/70 focus:ring-4 focus:ring-blue-500/10";
 
 export default function AdminLogin() {
-  const { loading, admin, login } = useAuth();
+  const { loading, admin, login, signup } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -794,7 +793,7 @@ export default function AdminLogin() {
             ))}
           </div>
           <p className="mt-6 text-center text-[9px] font-semibold uppercase tracking-[0.3em] text-slate-600">
-            Zelstack Global Ecommerce · Your business, under your control
+            Zelstack Ecommerce · Your business, under your control
           </p>
         </footer>
       </div>

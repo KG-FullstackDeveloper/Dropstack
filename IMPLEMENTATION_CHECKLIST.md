@@ -1,4 +1,4 @@
-# Zelstack Global implementation checklist
+# Zelstack implementation checklist
 
 Status is based on repository inspection and executable checks, not visual appearance.
 

@@ -53,6 +53,23 @@ async function importSigningKey(secret: string): Promise<CryptoKey> {
   );
 }
 
+async function setMerchantCustomerId(
+  c: Context<WorkerEnvironment>,
+  email: string,
+): Promise<void> {
+  const customer = await c.env.DB.prepare(
+    `SELECT id FROM platform_customers
+     WHERE LOWER(email) = ?
+     LIMIT 1`,
+  )
+    .bind(email.trim().toLowerCase())
+    .first<{ id: string }>();
+
+  if (customer) {
+    c.set("customerId", customer.id);
+  }
+}
+
 export async function createWorkerToken(
   payload: JwtPayload,
   secret: string,
@@ -219,6 +236,7 @@ export const workerAuthMiddleware: MiddlewareHandler<
   c.set("adminEmail", payload.email);
   c.set("adminName", payload.name ?? payload.email.split("@")[0]);
   c.set("adminRole", role);
+  await setMerchantCustomerId(c, payload.email);
 
   await next();
 };
@@ -356,6 +374,8 @@ export const accountAuthMiddleware: MiddlewareHandler<
   if (role === "customer") {
     c.set("customerId", id);
     c.set("customerRole", "customer");
+  } else {
+    await setMerchantCustomerId(c, payload.email);
   }
 
   await next();

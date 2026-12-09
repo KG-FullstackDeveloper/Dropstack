@@ -42,11 +42,11 @@ interface CheckoutProps {
   ) => void;
 }
 
-// Customer-facing explanation of the Zelstack Global business model.
+// Customer-facing explanation of the Zelstack business model.
 function FactoryDirectNotice() {
   return (
     <section
-      aria-label="Zelstack Global factory-direct shopping information"
+      aria-label="Zelstack factory-direct shopping information"
       className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-amber-50 p-5 shadow-sm sm:p-6"
     >
       <div className="flex items-start gap-3">
@@ -56,7 +56,7 @@ function FactoryDirectNotice() {
 
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">
-            Zelstack Global
+            Zelstack
           </p>
 
           <h2 className="mt-1 text-lg font-semibold text-slate-950 sm:text-xl">
@@ -390,7 +390,7 @@ export default function Checkout({
 
         <div className="mb-8 sm:mb-10">
           <p className="text-sm font-medium uppercase tracking-[0.14em] text-slate-500">
-            Zelstack Global · Secure checkout
+            Zelstack · Secure checkout
           </p>
 
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl lg:text-5xl">

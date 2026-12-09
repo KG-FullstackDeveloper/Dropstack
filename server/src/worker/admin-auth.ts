@@ -45,6 +45,16 @@ export async function loginAdmin(c: Context<WorkerEnvironment>) {
       );
     }
 
+    if (
+      String(admin.role || "store_owner").trim().toLowerCase() !==
+      "store_owner"
+    ) {
+      return c.json(
+        { success: false, error: "Merchant access required." },
+        403,
+      );
+    }
+
     const secret = c.env.JWT_SECRET;
 
     if (!secret || secret.length < 32) {
@@ -60,7 +70,7 @@ export async function loginAdmin(c: Context<WorkerEnvironment>) {
         id: admin.id,
         email: admin.email,
         name: admin.name ?? admin.email.split("@")[0],
-        role: admin.role ?? "store_owner",
+        role: "store_owner",
       },
       secret,
       60 * 60 * 12, // 12-hour session lifetime
@@ -74,7 +84,7 @@ export async function loginAdmin(c: Context<WorkerEnvironment>) {
           id: admin.id,
           email: admin.email,
           name: admin.name ?? null,
-          role: admin.role ?? null,
+          role: "store_owner",
         },
       },
     });
@@ -116,13 +126,22 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
     }
 
 
-    if (password.length < 8) {
+    if (password.length < 8 || password.length > 128) {
       return c.json(
         {
           success: false,
-          error: "Password must contain at least 8 characters.",
+          error: "Password must be between 8 and 128 characters.",
         },
         400,
+      );
+    }
+
+    const secret = c.env.JWT_SECRET;
+
+    if (!secret || secret.length < 32) {
+      return c.json(
+        { success: false, error: "Authentication is not configured." },
+        503,
       );
     }
 
@@ -139,12 +158,50 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
       );
     }
 
+    const linkedCustomer = await c.env.DB.prepare(
+      `SELECT id, password_hash, status
+       FROM platform_customers
+       WHERE LOWER(email) = ?
+       LIMIT 1`,
+    )
+      .bind(email)
+      .first<{ id: string; password_hash: string | null; status: string }>();
+
+    if (
+      linkedCustomer &&
+      (!linkedCustomer.password_hash ||
+        !(await bcrypt.compare(password, linkedCustomer.password_hash)))
+    ) {
+      return c.json(
+        {
+          success: false,
+          error:
+            "An account with this email already exists. Sign in with that account first.",
+        },
+        409,
+      );
+    }
+
+    if (
+      linkedCustomer &&
+      String(linkedCustomer.status || "").trim().toLowerCase() !== "active"
+    ) {
+      return c.json(
+        { success: false, error: "This account is currently unavailable." },
+        403,
+      );
+    }
+
     const now = new Date().toISOString();
     const id = `admin_${globalThis.crypto.randomUUID()}`;
+    const customerId =
+      linkedCustomer?.id ?? `customer_${globalThis.crypto.randomUUID()}`;
+    const workspaceId = `workspace_${globalThis.crypto.randomUUID()}`;
     const passwordHash = await bcrypt.hash(password, 12);
 
-    await c.env.DB.prepare(
-      `INSERT INTO admin_users (
+    const statements = [
+      c.env.DB.prepare(
+        `INSERT INTO admin_users (
         id,
         email,
         password_hash,
@@ -155,8 +212,7 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
         created_at,
         updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-      .bind(
+      ).bind(
         id,
         email,
         passwordHash,
@@ -166,16 +222,95 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
         0,
         now,
         now,
-      )
-      .run();
+      ),
+    ];
 
-    const secret = c.env.JWT_SECRET;
+    if (!linkedCustomer) {
+      const workspace = await c.env.DB.prepare(
+        `SELECT display_name FROM workspace_catalog
+         WHERE workspace_type = 'dropship_meo'
+           AND availability_status = 'active'
+           AND self_service = 1
+         LIMIT 1`,
+      ).first<{ display_name: string }>();
+      const freePlan = await c.env.DB.prepare(
+        `SELECT id, platform_fee_bps FROM workspace_plan_catalog
+         WHERE workspace_type = 'dropship_meo'
+           AND plan_code = 'free'
+           AND is_active = 1
+         LIMIT 1`,
+      ).first<{ id: string; platform_fee_bps: number }>();
 
-    if (!secret || secret.length < 32) {
-      return c.json(
-        { success: false, error: "Authentication is not configured." },
-        503,
+      if (!workspace || !freePlan) {
+        return c.json(
+          {
+            success: false,
+            error: "Merchant workspace setup is not configured.",
+          },
+          503,
+        );
+      }
+
+      statements.push(
+        c.env.DB.prepare(
+          `INSERT INTO platform_customers (
+            id, name, email, company, password_hash, plan, role, status,
+            subscription_expires_at, store_limit, stores_used,
+            current_workspace_type, created_at, updated_at
+          ) VALUES (?, ?, ?, NULL, ?, 'starter', 'customer', 'active', NULL, 1, 0, 'dropship_meo', ?, ?)`,
+        ).bind(
+          customerId,
+          name || email.split("@")[0],
+          email,
+          passwordHash,
+          now,
+          now,
+        ),
+        c.env.DB.prepare(
+          `INSERT INTO account_workspaces (
+            id, owner_customer_id, workspace_type, display_name,
+            status, created_at, updated_at, last_accessed_at
+          ) VALUES (?, ?, 'dropship_meo', ?, 'active', ?, ?, ?)`,
+        ).bind(
+          workspaceId,
+          customerId,
+          workspace.display_name,
+          now,
+          now,
+          now,
+        ),
+        c.env.DB.prepare(
+          `INSERT INTO workspace_members (
+            id, workspace_id, customer_id, role, permissions_json, created_at
+          ) VALUES (?, ?, ?, 'owner', '{"all":true}', ?)`,
+        ).bind(
+          `membership_${globalThis.crypto.randomUUID()}`,
+          workspaceId,
+          customerId,
+          now,
+        ),
+        c.env.DB.prepare(
+          `INSERT INTO workspace_subscriptions (
+            id, workspace_id, plan_id, status, billing_currency, amount_minor,
+            platform_fee_bps, billing_interval, billing_provider,
+            current_period_start, current_period_end, cancel_at_period_end,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, 'free', NULL, 0, ?, 'monthly', 'none', ?, NULL, 0, ?, ?)`,
+        ).bind(
+          `subscription_${globalThis.crypto.randomUUID()}`,
+          workspaceId,
+          freePlan.id,
+          freePlan.platform_fee_bps,
+          now,
+          now,
+          now,
+        ),
       );
+    }
+
+    const results = await c.env.DB.batch(statements);
+    if (results.some((result) => !result.success)) {
+      throw new Error("Merchant account could not be created.");
     }
 
     const token = await createWorkerToken(
@@ -201,9 +336,16 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
           role: "store_owner",
         },
       },
-    });
+    }, 201);
   } catch (error) {
     console.error("Worker admin signup failed:", error);
+    const message = error instanceof Error ? error.message.toLowerCase() : "";
+    if (message.includes("unique") || message.includes("constraint")) {
+      return c.json(
+        { success: false, error: "An account with this email already exists." },
+        409,
+      );
+    }
     return c.json(
       { success: false, error: "Unable to create your account right now." },
       500,

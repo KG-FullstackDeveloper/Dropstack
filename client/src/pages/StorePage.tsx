@@ -115,7 +115,7 @@ export default function StorePage() {
     setError("");
 
     try {
-      const token = localStorage.getItem("admin_token");
+      const token = localStorage.getItem("merchant_token");
 
       const response = await fetch(`${API_BASE}/stores`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},

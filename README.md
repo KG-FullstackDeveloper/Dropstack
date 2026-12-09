@@ -1,31 +1,47 @@
 # Zelstack Ecommerce
 
+## Backend runtimes
+
+The repository contains two intentionally separate Hono backends:
+
+- The original Node.js API uses `server/src/index.ts`, `server/src/routes/`,
+  `server/src/middleware/`, and local SQLite. Run it with `npm run dev` from
+  `server/` (normally `http://localhost:4000`).
+- The Cloudflare Worker uses `server/src/worker/`, Wrangler, and D1. Production
+  is configured by `server/wrangler.worker.production.toml`; its entry point is
+  `server/src/worker/index.ts`.
+
+The current production frontend points to the Worker. Keep the Node API for its
+local SQLite development workflow and compatibility; it is not the production
+API runtime.
+
 ## Local development
 
-The current application runs as a Vite client and a Node.js/Hono API using a
-local SQLite database. Cloudflare deployment is a later migration; the
-existing `wrangler.toml` is not the runtime configuration for this Node API.
+Choose one backend for the client:
 
-1. Copy `server/.env.example` to `server/.env` and set a private `JWT_SECRET`,
-   `OWNER_EMAIL`, and `OWNER_PASSWORD` (at least 12 characters).
-2. In one terminal, run `npm install` and `npm run dev` from `server/`.
-3. In another terminal, copy `client/.env.example` to `client/.env`, then run
-   `npm install` and `npm run dev` from `client/`.
-4. Open the Vite URL, normally `http://localhost:5173`. The API health check is
-   `http://localhost:4000/api/health`.
+- **Worker/D1:** the checked-in `client/.env.local` points to
+  `http://localhost:8787`. From `server/`, run
+  `npx wrangler dev --config wrangler.worker.toml`.
+- **Node/SQLite:** set `VITE_API_URL=http://localhost:4000` in the client
+  environment and run `npm run dev` from `server/`.
+
+Run `npm run dev` from `client/` and open the Vite URL, normally
+`http://localhost:5173`. The selected backend health check is
+`/api/health`.
+
+For the Node workflow, copy `server/.env.example` to `server/.env` and set a
+private `JWT_SECRET`, `OWNER_EMAIL`, and `OWNER_PASSWORD` (at least 12
+characters). The SQLite file defaults to `server/zelstack.db`, independent of
+the shell's working directory. Set `DATABASE_PATH` in `server/.env` to use
+another local file. The server applies additive migrations on startup; do not
+run SQL reset scripts against a database containing business data.
 
 Run the API regression tests with `npm test` from `server/`.
 Create a consistent local SQLite backup with `npm run backup` from `server/`.
 Backups go to `server/backups/` by default and keep the newest seven files;
 set `BACKUP_DIRECTORY` or `BACKUP_KEEP` to customize this locally.
 
-The SQLite file defaults to `server/zelstack.db`, independent of the shell's
-working directory. Set `DATABASE_PATH` in `server/.env` to use another local
-file. The server applies additive migrations on startup; do not run SQL reset
-scripts against a database containing business data.
-
-`VITE_API_URL` is the API origin, without `/api` (for local development:
-`http://localhost:4000`).
+`VITE_API_URL` is the API origin, without `/api`.
 Market detection uses the request IP and daily reference exchange rates; local
 testing can override the detected market using the commented `MARKET_TEST_*`
 values in `server/.env.example`. Rates are indicative display/estimate rates,

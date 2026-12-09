@@ -214,9 +214,9 @@ export default function Home() {
               variants={reveal}
               className={`mt-7 max-w-xl text-base leading-8 sm:text-lg ${theme.muted}`}
             >
-              Meet Zelstack Global Ecommerce — your ecommerce command center.
-              Manage stores, products, orders, customers, inventory, and
-              business performance from one intelligent workspace.
+              Meet Zelstack Ecommerce — your ecommerce command center. Manage
+              stores, products, orders, customers, inventory, and business
+              performance from one intelligent workspace.
             </motion.p>
 
             <motion.div variants={reveal} className="mt-9 flex flex-wrap gap-3">
@@ -500,7 +500,7 @@ export default function Home() {
       <footer
         className={`mx-auto flex max-w-7xl flex-col gap-4 px-5 py-8 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-8 ${theme.muted}`}
       >
-        <span>© {new Date().getFullYear()} Zelstack Global Ecommerce</span>
+        <span>© {new Date().getFullYear()} Zelstack Ecommerce</span>
         <Link
           to="/admin/login"
           className="inline-flex items-center gap-2 transition hover:text-sky-400"
@@ -541,7 +541,7 @@ export default function Home() {
                 <ShoppingBag size={23} />
               </div>
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-400">
-                Zelstack Global
+                Zelstack
               </p>
               <h2
                 id="customer-auth-title"

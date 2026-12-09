@@ -113,13 +113,22 @@ routes.get("/auth/me", workerAuthMiddleware, async (c) => {
       );
     }
 
+    if (
+      String(admin.role || "").trim().toLowerCase() !== "store_owner"
+    ) {
+      return c.json(
+        { success: false, error: "Merchant account not found." },
+        404,
+      );
+    }
+
     return c.json({
       success: true,
       data: {
         id: admin.id,
         email: admin.email,
         name: admin.name ?? null,
-        role: admin.role ?? null,
+        role: "store_owner",
       },
     });
   } catch (error) {

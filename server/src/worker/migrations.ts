@@ -249,6 +249,32 @@ const MIGRATIONS = [
        WHERE current_workspace_type IS NULL OR TRIM(current_workspace_type) = ''`,
     ],
   },
+  {
+    version: "0006_store_discount_name",
+    statements: [],
+    migrate: async (database: D1Database) => {
+      const info = await database
+        .prepare("PRAGMA table_info(store_discounts)")
+        .all<{ name: string }>();
+      const columns = new Set(
+        (info.results ?? []).map((column) => column.name),
+      );
+
+      if (!columns.has("name")) {
+        await database
+          .prepare(
+            "ALTER TABLE store_discounts ADD COLUMN name TEXT NOT NULL DEFAULT ''",
+          )
+          .run();
+      }
+
+      await database
+        .prepare(
+          "UPDATE store_discounts SET name = code WHERE name IS NULL OR TRIM(name) = ''",
+        )
+        .run();
+    },
+  },
 ];
 
 export async function ensureD1Schema(database: D1Database): Promise<void> {

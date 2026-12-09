@@ -617,166 +617,20 @@ test("checkout converts product, cost, and shipping amounts to visitor currency"
   }
 });
 
-test("global reset requires confirmation and preserves Nigeria data and admin login", async () => {
-  await import("../src/database/nigeriaDb.ts");
-  db.prepare(
-    `
-    INSERT INTO nigeria_products (id, name, slug, created_at, updated_at)
-    VALUES ('reset-nigeria-product', 'Nigeria keepsake', 'nigeria-keepsake', ?, ?)
-  `,
-  ).run(createdAt, createdAt);
-  db.prepare(
-    "UPDATE nigeria_settings SET store_name = ?, updated_at = ? WHERE id = 'nigeria'",
-  ).run("Nigeria Keep", createdAt);
-  db.prepare(
-    `
-    INSERT INTO admin_workspace_settings (workspace, settings, updated_at)
-    VALUES ('global', '{"demo":true}', ?)
-  `,
-  ).run(createdAt);
-  db.prepare(
-    `
-    INSERT INTO support_messages (id, name, email, subject, message, created_at)
-    VALUES ('reset-support-message', 'Demo', 'demo@example.invalid', 'Demo', 'Demo', ?)
-  `,
-  ).run(createdAt);
-
-  const unauthed = await admin.request("http://localhost/system-reset", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      workspace: "global",
-      confirmation: "RESET GLOBAL DATA",
-    }),
-  });
-  assert.equal(unauthed.status, 401);
-
+test("admin router does not expose global data reset", async () => {
   const token = jwt.default.sign(
     {
-      id: "admin-test",
-      email: "test@example.invalid",
-      name: "Test Admin",
-      role: "platform_owner",
+      id: "merchant-test",
+      email: "merchant@example.invalid",
+      name: "Test Merchant",
+      role: "store_owner",
     },
     process.env.JWT_SECRET!,
   );
-  const wrongWorkspace = await admin.request("http://localhost/system-reset", {
+  const response = await admin.request("/system-reset", {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      workspace: "nigeria",
-      confirmation: "RESET GLOBAL DATA",
-    }),
+    headers: { Authorization: `Bearer ${token}` },
   });
-  assert.equal(wrongWorkspace.status, 400);
 
-  const response = await admin.request("http://localhost/system-reset", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      workspace: "global",
-      confirmation: "RESET GLOBAL DATA",
-    }),
-  });
-  const body = (await response.json()) as {
-    data?: {
-      deletedProducts: number;
-      deletedOrders: number;
-      removedStores: number;
-    };
-  };
-
-  assert.equal(response.status, 200);
-  assert.ok((body.data?.deletedProducts ?? 0) > 0);
-  assert.ok((body.data?.deletedOrders ?? 0) > 0);
-  assert.equal(
-    (
-      db.prepare("SELECT COUNT(*) AS count FROM products").get() as {
-        count: number;
-      }
-    ).count,
-    0,
-  );
-  assert.equal(
-    (
-      db.prepare("SELECT COUNT(*) AS count FROM orders").get() as {
-        count: number;
-      }
-    ).count,
-    0,
-  );
-  assert.equal(
-    (
-      db.prepare("SELECT COUNT(*) AS count FROM order_items").get() as {
-        count: number;
-      }
-    ).count,
-    0,
-  );
-  assert.equal(
-    (
-      db.prepare("SELECT COUNT(*) AS count FROM inventory_movements").get() as {
-        count: number;
-      }
-    ).count,
-    0,
-  );
-  assert.equal(
-    (
-      db.prepare("SELECT COUNT(*) AS count FROM support_messages").get() as {
-        count: number;
-      }
-    ).count,
-    0,
-  );
-  assert.equal(
-    (
-      db
-        .prepare(
-          "SELECT COUNT(*) AS count FROM admin_workspace_settings WHERE workspace = 'global'",
-        )
-        .get() as { count: number }
-    ).count,
-    0,
-  );
-  assert.equal(
-    (
-      db.prepare("SELECT COUNT(*) AS count FROM stores").get() as {
-        count: number;
-      }
-    ).count,
-    1,
-  );
-  assert.equal(
-    (
-      db.prepare("SELECT COUNT(*) AS count FROM admin_users").get() as {
-        count: number;
-      }
-    ).count,
-    1,
-  );
-  assert.equal(
-    (
-      db
-        .prepare("SELECT name FROM nigeria_products WHERE id = ?")
-        .get("reset-nigeria-product") as { name: string }
-    ).name,
-    "Nigeria keepsake",
-  );
-  assert.equal(
-    (
-      db
-        .prepare("SELECT store_name FROM nigeria_settings WHERE id = 'nigeria'")
-        .get() as {
-        store_name: string;
-      }
-    ).store_name,
-    "Nigeria Keep",
-  );
+  assert.equal(response.status, 404);
 });

@@ -49,14 +49,12 @@ async function handleResponse<T>(response: Response): Promise<T> {
 
 /** Attach the logged-in admin's token to protected requests. */
 function adminHeaders(): HeadersInit {
-  const customerToken = localStorage.getItem("customer_token");
-  const adminToken = localStorage.getItem("admin_token");
-  const token = adminToken || customerToken;
+  const token = localStorage.getItem("merchant_token");
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 function storeConfigEndpoint(): string {
-  return localStorage.getItem("customer_token") && !localStorage.getItem("admin_token")
+  return localStorage.getItem("merchant_token")
     ? `${API_URL}/api/store/mine`
     : `${API_URL}/api/store`;
 }

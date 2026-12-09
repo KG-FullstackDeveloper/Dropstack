@@ -8,8 +8,6 @@ const testDirectory = mkdtempSync(path.join(tmpdir(), "zelstack-workspaces-"));
 process.env.DATABASE_PATH = path.join(testDirectory, "test.db");
 process.env.JWT_SECRET =
   "workspace-security-test-secret-more-than-32-characters";
-process.env.OWNER_EMAIL = "workspace-owner@example.invalid";
-process.env.OWNER_PASSWORD = "test-only-password-123";
 process.env.NODE_ENV = "test";
 
 const [{ db }, { default: admin }, { default: workspaces }, jwt] =
@@ -42,35 +40,15 @@ const customerToken = jwt.default.sign(
   },
   process.env.JWT_SECRET,
 );
-const ownerToken = jwt.default.sign(
-  {
-    id: "admin-1",
-    email: process.env.OWNER_EMAIL,
-    name: "Platform Owner",
-    role: "platform_owner",
-  },
-  process.env.JWT_SECRET,
-);
-
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-test("platform customers cannot reset global data", async () => {
-  const response = await admin.request("/system-reset", {
-    method: "POST",
-    headers: { ...auth(customerToken), "Content-Type": "application/json" },
-    body: JSON.stringify({
-      workspace: "global",
-      confirmation: "RESET GLOBAL DATA",
-    }),
-  });
-  assert.equal(response.status, 403);
-});
-
-test("platform customers cannot read CEO audit logs", async () => {
-  const response = await admin.request("/platform-owner/audit-logs", {
-    headers: auth(customerToken),
-  });
-  assert.equal(response.status, 403);
+test("admin router does not expose global reset or platform audit endpoints", async () => {
+  for (const path of ["/system-reset", "/platform-owner/audit-logs"]) {
+    const response = await admin.request(path, {
+      headers: auth(customerToken),
+    });
+    assert.equal(response.status, 404);
+  }
 });
 
 test("Freelance Hub cannot be activated in phase one", async () => {
@@ -116,16 +94,6 @@ test("business workspace activation is independent and audited", async () => {
     )
     .get("customer-security-test") as { action: string } | undefined;
   assert.equal(audit?.action, "workspace.activated");
-});
-
-test("only platform owner can read the audit trail", async () => {
-  const response = await admin.request("/platform-owner/audit-logs", {
-    headers: auth(ownerToken),
-  });
-  assert.equal(response.status, 200);
-  const body = (await response.json()) as { success: boolean; data: unknown[] };
-  assert.equal(body.success, true);
-  assert.ok(body.data.length >= 1);
 });
 
 after(() => {

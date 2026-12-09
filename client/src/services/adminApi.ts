@@ -166,20 +166,15 @@ function normalizeAdminProduct(product: Product): AdminProduct {
 /* -------------------------------------------------------------------------- */
 
 function getToken(): string | null {
-  // CEO sessions stay separate; merchant dashboard requests use their customer session.
-  return localStorage.getItem("admin_token") || localStorage.getItem("customer_token");
+  // Merchant dashboard requests use only the dedicated merchant session token.
+  return localStorage.getItem("merchant_token");
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const isWorkerApi = API_ORIGIN.includes(":8787") || API_ORIGIN.includes("workers.dev");
-  const isCustomerSession = !localStorage.getItem("admin_token") && Boolean(localStorage.getItem("customer_token"));
   let requestPath = path;
   if (isWorkerApi && path === "/admin/orders") requestPath = "/orders";
-  if (isWorkerApi && isCustomerSession && path === "/store") requestPath = "/store/mine";
-  if (isWorkerApi && isCustomerSession && /^\/orders\/[^/?]+$/.test(path)) {
-    requestPath = path.replace(/^\/orders\//, "/orders/mine/");
-  }
   const headers = new Headers(options.headers);
 
   if (
@@ -238,13 +233,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       path === "/auth/forgot-password/reset";
 
     if (response.status === 401 && !isAuthRequest) {
-      if (isCustomerSession) {
-        localStorage.removeItem("customer_token");
-        window.dispatchEvent(new Event("meo:customer-auth-changed"));
-        errorMessage = "Your session has expired. Please log in again.";
-      } else {
-        localStorage.removeItem("admin_token");
-      }
+      localStorage.removeItem("merchant_token");
+      window.dispatchEvent(new Event("meo:merchant-auth-changed"));
+      errorMessage = "Your merchant session has expired. Please log in again.";
     }
 
     throw new Error(details ? errorMessage + " " + details : errorMessage);
@@ -299,7 +290,7 @@ export async function login(
     throw new Error("The server returned an incomplete login response.");
   }
 
-  localStorage.setItem("admin_token", result.token);
+  localStorage.setItem("merchant_token", result.token);
 
   return {
     token: result.token,
@@ -325,7 +316,7 @@ export async function signup(
     throw new Error("The server returned an incomplete signup response.");
   }
 
-  localStorage.setItem("admin_token", result.token);
+  localStorage.setItem("merchant_token", result.token);
 
   return {
     token: result.token,
@@ -349,7 +340,7 @@ export async function verifyLoginTwoFactor(
     throw new Error("The server returned an incomplete verification response.");
   }
 
-  localStorage.setItem("admin_token", result.token);
+  localStorage.setItem("merchant_token", result.token);
 
   return result;
 }
@@ -365,11 +356,8 @@ export async function resendLoginTwoFactor(adminId: string): Promise<{
 }
 
 export async function logout(): Promise<void> {
-  try {
-    await request("/auth/logout", { method: "POST" });
-  } finally {
-    localStorage.removeItem("admin_token");
-  }
+  localStorage.removeItem("merchant_token");
+  window.dispatchEvent(new Event("meo:merchant-auth-changed"));
 }
 
 export async function getMe(): Promise<AdminUser> {
@@ -1056,3 +1044,4 @@ export async function getCJStatus(): Promise<{
     provider: string;
   }>("/cj/status");
 }
+

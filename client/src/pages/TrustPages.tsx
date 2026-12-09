@@ -89,7 +89,7 @@ export default function TrustPage({ kind }: { kind: Kind }) {
       <Navbar />
       <main className="mx-auto min-h-[65vh] max-w-4xl px-6 py-14">
         <p className="text-xs font-bold uppercase tracking-[.2em] text-emerald-700">
-          Zelstack Global Ecommerce · Customer information
+          Zelstack Ecommerce · Customer information
         </p>
         <h1 className="mt-3 text-4xl font-black tracking-tight text-slate-950">
           {content.title}

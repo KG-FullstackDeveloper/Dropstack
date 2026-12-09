@@ -154,7 +154,7 @@ export default function WorkspaceLanding({
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div>
-            <p className="text-sm font-black">Zelstack Global</p>
+            <p className="text-sm font-black">Zelstack</p>
             <p className="mt-1 text-[11px] text-slate-500">{page.title}</p>
           </div>
           <button

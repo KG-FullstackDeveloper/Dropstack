@@ -12,7 +12,7 @@ const typeLabels: Record<DiscountType, string> = { product_amount: "Amount off p
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set("Content-Type", "application/json");
-  const token = localStorage.getItem("admin_token");
+  const token = localStorage.getItem("merchant_token");
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch(`${API_ORIGIN}/api${path}`, { ...init, headers, credentials: "include" });
   const body = await response.json();

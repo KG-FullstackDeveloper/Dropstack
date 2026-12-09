@@ -117,7 +117,7 @@ export default function Shop() {
         <section className="border-b border-black/10 px-5 py-16 sm:px-8 sm:py-20 lg:px-12 lg:py-28">
           <div className="mx-auto max-w-[1440px]">
             <p className="text-[10px] font-bold uppercase tracking-[0.26em] text-[#817a6e]">
-              Zelstack Global Ecommerce · The collection
+              Zelstack Ecommerce · The collection
             </p>
 
             <div className="mt-6 flex flex-col justify-between gap-7 lg:flex-row lg:items-end">

@@ -291,11 +291,11 @@ export default function App() {
             }
           />
 
-          {/* Shared admin/customer dashboard */}
+          {/* Merchant dashboard */}
           <Route
             path="/admin"
             element={
-              <ProtectedRoute allowCustomer loginPath="/">
+              <ProtectedRoute loginPath="/">
                 <AdminWorkspace />
               </ProtectedRoute>
             }

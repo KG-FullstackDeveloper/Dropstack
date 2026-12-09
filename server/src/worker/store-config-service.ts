@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { WorkerEnvironment } from "./types";
-import { accountAuthMiddleware } from "./auth";
+import { accountAuthMiddleware, workerAuthMiddleware } from "./auth";
 import { parseJson } from "./db";
 import { ensureOwnerStore } from "./stores-service";
 
@@ -141,7 +141,8 @@ async function saveConfig(
   const navigation = Array.isArray(body.navigation)
     ? JSON.stringify(body.navigation)
     : current.navigation || "[]";
-  const result = await db
+  const statements = [
+    db
     .prepare(
       `UPDATE store_config SET name=?, description=?, logo_url=?, favicon_url=?, theme_id=?, navigation=?, settings=?,
       primary_color=?, accent_color=?, font_family=?, updated_at=? WHERE id=?`,
@@ -169,10 +170,19 @@ async function saveConfig(
         : current.font_family,
       now,
       storeId,
-    )
-    .run();
-  if (!result.success)
-    throw new Error(result.error || "Store configuration update failed.");
+      ),
+    ];
+    if (storeId !== "default" && typeof body.name === "string") {
+      statements.push(
+        db
+          .prepare("UPDATE stores SET name=?, updated_at=? WHERE id=?")
+          .bind(body.name.trim(), now, storeId),
+      );
+    }
+    const results = await db.batch(statements);
+    if (results.some((result) => !result.success)) {
+      throw new Error("Store configuration update failed.");
+    }
   return loadForStore(db, storeId);
 }
 
@@ -226,8 +236,8 @@ storeConfigService.put("/", accountAuthMiddleware, async (c) => {
   }
 });
 
-storeConfigService.get("/mine/:id", accountAuthMiddleware, async (c) => {
-  if (String(c.get("adminRole") || "").toLowerCase() !== "customer") {
+storeConfigService.get("/mine/:id", workerAuthMiddleware, async (c) => {
+  if (String(c.get("adminRole") || "").toLowerCase() !== "store_owner") {
     return c.json({ success: false, error: "Merchant access required." }, 403);
   }
   try {
@@ -257,33 +267,9 @@ storeConfigService.get("/mine/:id", accountAuthMiddleware, async (c) => {
   }
 });
 
-storeConfigService.get("/:id", accountAuthMiddleware, async (c) => {
-  if (String(c.get("adminRole") || "").toLowerCase() !== "platform_owner") {
-    return c.json(
-      { success: false, error: "Platform owner access required." },
-      403,
-    );
-  }
-  try {
-    const data = await loadForStore(c.env.DB, c.req.param("id"));
-    if (!data)
-      return c.json(
-        { success: false, error: "Store configuration not found." },
-        404,
-      );
-    return c.json({ success: true, data });
-  } catch (error) {
-    console.error("Load platform store configuration failed:", error);
-    return c.json(
-      { success: false, error: "Unable to load store configuration." },
-      500,
-    );
-  }
-});
-
 // Merchant configuration is always resolved through the authenticated owner.
-storeConfigService.get("/mine", accountAuthMiddleware, async (c) => {
-  if (String(c.get("adminRole") || "").toLowerCase() !== "customer") {
+storeConfigService.get("/mine", workerAuthMiddleware, async (c) => {
+  if (String(c.get("adminRole") || "").toLowerCase() !== "store_owner") {
     return c.json({ success: false, error: "Merchant access required." }, 403);
   }
   try {
@@ -312,8 +298,32 @@ storeConfigService.get("/mine", accountAuthMiddleware, async (c) => {
   }
 });
 
-storeConfigService.put("/mine", accountAuthMiddleware, async (c) => {
-  if (String(c.get("adminRole") || "").toLowerCase() !== "customer") {
+storeConfigService.get("/:id", accountAuthMiddleware, async (c) => {
+  if (String(c.get("adminRole") || "").toLowerCase() !== "platform_owner") {
+    return c.json(
+      { success: false, error: "Platform owner access required." },
+      403,
+    );
+  }
+  try {
+    const data = await loadForStore(c.env.DB, c.req.param("id"));
+    if (!data)
+      return c.json(
+        { success: false, error: "Store configuration not found." },
+        404,
+      );
+    return c.json({ success: true, data });
+  } catch (error) {
+    console.error("Load platform store configuration failed:", error);
+    return c.json(
+      { success: false, error: "Unable to load store configuration." },
+      500,
+    );
+  }
+});
+
+storeConfigService.put("/mine", workerAuthMiddleware, async (c) => {
+  if (String(c.get("adminRole") || "").toLowerCase() !== "store_owner") {
     return c.json({ success: false, error: "Merchant access required." }, 403);
   }
   try {

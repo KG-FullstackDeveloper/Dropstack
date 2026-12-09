@@ -212,7 +212,7 @@ interface ApiResponse<T> {
 /* -------------------------------------------------------------------------- */
 
 function getToken(): string | null {
-  return localStorage.getItem("admin_token");
+  return localStorage.getItem("merchant_token");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -262,7 +262,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     }
 
     if (response.status === 401) {
-      localStorage.removeItem("admin_token");
+      localStorage.removeItem("merchant_token");
+      window.dispatchEvent(new Event("meo:merchant-auth-changed"));
     }
 
     throw new Error(errorMessage);

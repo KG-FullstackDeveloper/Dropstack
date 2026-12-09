@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { WorkerEnvironment, ProductRecord, StoreRecord } from "./types";
-import { accountAuthMiddleware, workerAuthMiddleware, customerAuthMiddleware } from "./auth";
+import { workerAuthMiddleware } from "./auth";
 import { parseJson } from "./db";
 
 const storesService = new Hono<WorkerEnvironment>();
@@ -84,9 +84,8 @@ export async function ensureOwnerStore(c: Context<WorkerEnvironment>, customerId
 
 async function canAccessStore(c: Context<WorkerEnvironment>, storeId: string): Promise<boolean> {
   const role = String(c.get("adminRole") || "").toLowerCase();
-  if (role === "platform_owner") return true;
   const customerId = c.get("customerId");
-  if (role !== "customer" || !customerId) return false;
+  if (role !== "store_owner" || !customerId) return false;
   const owned = await c.env.DB.prepare(
     "SELECT id FROM stores WHERE id = ? AND owner_customer_id = ? LIMIT 1",
   ).bind(storeId, customerId).first<{ id: string }>();
@@ -129,53 +128,39 @@ storesService.get("/public/:slug/products", async (c) => {
   }
 });
 
-// Platform-owner and merchant lists.
-storesService.get("/", accountAuthMiddleware, async (c) => {
+// A merchant only sees stores owned by the platform customer linked to the
+// authenticated merchant email.
+async function listOwnerStores(c: Context<WorkerEnvironment>) {
   try {
-    const role = String(c.get("adminRole") || "").toLowerCase();
     const customerId = c.get("customerId");
-    if (role === "customer" && customerId) {
-      await ensureOwnerStore(c, customerId);
-      const owned = await c.env.DB.prepare(
-        `SELECT s.* FROM stores s LEFT JOIN store_registry_metadata m ON m.store_id=s.id
-         WHERE s.owner_customer_id=? AND COALESCE(m.archived,0)=0 ORDER BY s.created_at DESC`,
-      ).bind(customerId).all<StoreRecord>();
-      if (!owned.success) throw new Error(owned.error || "Merchant store query failed.");
-      return c.json({ success: true, data: owned.results ?? [] });
+    if (!customerId) {
+      return c.json(
+        { success: false, error: "Merchant store ownership is not configured." },
+        403,
+      );
     }
-    if (role !== "platform_owner") return c.json({ success: false, error: "Store access is not available for this account." }, 403);
-    const result = await c.env.DB.prepare(
-      `SELECT s.* FROM stores s LEFT JOIN store_registry_metadata m ON m.store_id=s.id
-       WHERE COALESCE(m.archived,0)=0 ORDER BY s.created_at DESC`,
-    ).all<StoreRecord>();
-    if (!result.success) throw new Error(result.error || "Store query failed.");
-    return c.json({ success: true, data: result.results ?? [] });
-  } catch (error) {
-    console.error("Worker platform-owner store list failed:", error);
-    return c.json({ success: false, error: "Unable to load stores." }, 500);
-  }
-});
 
-storesService.get("/mine", customerAuthMiddleware, async (c) => {
-  try {
-    const customerId = c.get("customerId");
-    if (!customerId) return c.json({ success: false, error: "Merchant authentication is required." }, 401);
     await ensureOwnerStore(c, customerId);
-    const result = await c.env.DB.prepare(
+    const owned = await c.env.DB.prepare(
       `SELECT s.* FROM stores s LEFT JOIN store_registry_metadata m ON m.store_id=s.id
        WHERE s.owner_customer_id=? AND COALESCE(m.archived,0)=0 ORDER BY s.created_at DESC`,
-    ).bind(customerId).all<StoreRecord>();
-    if (!result.success) throw new Error(result.error || "Merchant store query failed.");
-    return c.json({ success: true, data: result.results ?? [] });
+    )
+      .bind(customerId)
+      .all<StoreRecord>();
+    if (!owned.success) throw new Error(owned.error || "Merchant store query failed.");
+    return c.json({ success: true, data: owned.results ?? [] });
   } catch (error) {
     console.error("Worker merchant store list failed:", error);
-    return c.json({ success: false, error: "Unable to load your stores." }, 500);
+    return c.json({ success: false, error: "Unable to load stores." }, 500);
   }
-});
+}
+
+storesService.get("/", workerAuthMiddleware, listOwnerStores);
+storesService.get("/mine", workerAuthMiddleware, listOwnerStores);
 
 // Admin endpoints. These were missing from the Worker implementation and are
 // required by the existing Stores dashboard.
-storesService.get("/:id/products", accountAuthMiddleware, async (c) => {
+storesService.get("/:id/products", workerAuthMiddleware, async (c) => {
   try {
     if (!(await canAccessStore(c, c.req.param("id")))) return c.json({ success: false, error: "Forbidden." }, 403);
     const id = c.req.param("id");
@@ -195,7 +180,7 @@ storesService.get("/:id/products", accountAuthMiddleware, async (c) => {
   }
 });
 
-storesService.get("/:id", accountAuthMiddleware, async (c) => {
+storesService.get("/:id", workerAuthMiddleware, async (c) => {
   try {
     if (!(await canAccessStore(c, c.req.param("id")))) return c.json({ success: false, error: "Forbidden." }, 403);
     const store = await getStore(c.env.DB, c.req.param("id"));
@@ -207,7 +192,7 @@ storesService.get("/:id", accountAuthMiddleware, async (c) => {
   }
 });
 
-storesService.patch("/:id", accountAuthMiddleware, async (c) => {
+storesService.patch("/:id", workerAuthMiddleware, async (c) => {
   try {
     if (!(await canAccessStore(c, c.req.param("id")))) return c.json({ success: false, error: "Forbidden." }, 403);
     const id = c.req.param("id");
@@ -255,7 +240,7 @@ storesService.patch("/:id", accountAuthMiddleware, async (c) => {
   }
 });
 
-storesService.put("/:id/products", accountAuthMiddleware, async (c) => {
+storesService.put("/:id/products", workerAuthMiddleware, async (c) => {
   try {
     if (!(await canAccessStore(c, c.req.param("id")))) return c.json({ success: false, error: "Forbidden." }, 403);
     const id = c.req.param("id");
@@ -275,7 +260,7 @@ storesService.put("/:id/products", accountAuthMiddleware, async (c) => {
   }
 });
 
-storesService.delete("/:id", accountAuthMiddleware, async (c) => {
+storesService.delete("/:id", workerAuthMiddleware, async (c) => {
   try {
     if (!(await canAccessStore(c, c.req.param("id")))) return c.json({ success: false, error: "Forbidden." }, 403);
     const id = c.req.param("id");

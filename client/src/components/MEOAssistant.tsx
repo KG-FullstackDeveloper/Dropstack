@@ -202,7 +202,7 @@ export default function MEOAssistant({
     setLoading(true);
 
     try {
-      const token = localStorage.getItem("admin_token");
+      const token = localStorage.getItem("merchant_token");
       const response = await fetch(AI_ENDPOINT, {
         method: "POST",
         headers: {

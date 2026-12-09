@@ -204,10 +204,10 @@ export default function MEOAI() {
     setLoading(true);
 
     try {
-      const token = localStorage.getItem("admin_token");
+      const token = localStorage.getItem("merchant_token");
 
       if (!token) {
-        throw new Error("Please sign in to your admin account to use MEO AI.");
+        throw new Error("Please sign in to your merchant account to use MEO AI.");
       }
 
       const response = await fetch(AI_ENDPOINT, {
@@ -227,7 +227,8 @@ export default function MEOAI() {
       });
 
       if (response.status === 401 || response.status === 403) {
-        localStorage.removeItem("admin_token");
+        localStorage.removeItem("merchant_token");
+        window.dispatchEvent(new Event("meo:merchant-auth-changed"));
         window.location.assign("/admin/login");
       }
 
@@ -315,11 +316,11 @@ export default function MEOAI() {
 
     void (async () => {
       try {
-        const token = localStorage.getItem("admin_token");
+        const token = localStorage.getItem("merchant_token");
 
         if (!token) {
           throw new Error(
-            "Please sign in to your admin account to use MEO AI.",
+            "Please sign in to your merchant account to use MEO AI.",
           );
         }
 
@@ -343,7 +344,8 @@ export default function MEOAI() {
         });
 
         if (response.status === 401 || response.status === 403) {
-          localStorage.removeItem("admin_token");
+          localStorage.removeItem("merchant_token");
+          window.dispatchEvent(new Event("meo:merchant-auth-changed"));
           window.location.assign("/admin/login");
         }
 
