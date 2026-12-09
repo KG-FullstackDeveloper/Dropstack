@@ -4,7 +4,7 @@ compatibility_date = "2026-09-22"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-CLIENT_URL = "https://zelstack-global.pages.dev"
+CLIENT_URL ="https://dropstack-global.pages.dev"
 ENVIRONMENT = "production"
 CLOUDINARY_CLOUD_NAME = "pmu8hxsk"
 

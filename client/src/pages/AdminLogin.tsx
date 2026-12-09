@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -34,13 +34,14 @@ const fieldClass =
 export default function AdminLogin() {
   const { loading, admin, login, signup } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const mode = searchParams.get("mode") === "signup" ? "signup" : "login";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
-  const [mode, setMode] = useState<"login" | "signup">("login");
 
   const [recoveryStep, setRecoveryStep] = useState<RecoveryStep>("email");
   const [recoveryMode, setRecoveryMode] = useState(false);
@@ -73,6 +74,19 @@ export default function AdminLogin() {
   function clearMessages() {
     setError("");
     setRecoveryMessage("");
+  }
+
+  function changeMode(nextMode: "login" | "signup") {
+    clearMessages();
+    const nextSearchParams = new URLSearchParams(searchParams);
+
+    if (nextMode === "signup") {
+      nextSearchParams.set("mode", "signup");
+    } else {
+      nextSearchParams.delete("mode");
+    }
+
+    setSearchParams(nextSearchParams, { replace: true });
   }
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -438,8 +452,7 @@ export default function AdminLogin() {
                         key={option}
                         type="button"
                         onClick={() => {
-                          clearMessages();
-                          setMode(option);
+                          changeMode(option);
                         }}
                         className={`flex-1 rounded-xl px-3 py-2 text-xs font-bold uppercase tracking-[0.18em] transition ${
                           mode === option
