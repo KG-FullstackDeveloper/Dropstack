@@ -295,7 +295,7 @@ export default function App() {
           <Route
             path="/admin"
             element={
-              <ProtectedRoute loginPath="/">
+              <ProtectedRoute>
                 <AdminWorkspace />
               </ProtectedRoute>
             }

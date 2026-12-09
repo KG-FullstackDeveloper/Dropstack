@@ -43,7 +43,13 @@ export default function ProtectedRoute({
   // Customer accounts must never enter administrator routes.
   if (customer && !admin) {
     if (!allowCustomer) {
-      return <Navigate to="/customer/dashboard" replace />;
+      return (
+        <Navigate
+          to="/admin/login"
+          replace
+          state={{ from: location }}
+        />
+      );
     }
 
     return <>{children}</>;

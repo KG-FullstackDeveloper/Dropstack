@@ -89,24 +89,34 @@ export default function Home() {
     setLoading(true);
 
     try {
+      let workspaceType: string | undefined;
+
       if (authMode === "register") {
-        await registerCustomer({
+        const result = await registerCustomer({
           name: name.trim(),
           email: email.trim(),
           password,
           company: company.trim() || null,
         });
+        workspaceType = result.customer.currentWorkspaceType;
       } else if (authMode === "login") {
-        await loginCustomer({
+        const result = await loginCustomer({
           email: email.trim(),
           password,
         });
+        workspaceType = result.customer.currentWorkspaceType;
       } else {
         return;
       }
 
       setAuthMode(null);
-      navigate("/admin", { replace: true });
+      const workspacePath =
+        workspaceType === "digital_products"
+          ? "/digital-products"
+          : workspaceType === "affiliate_marketing"
+            ? "/affiliate"
+            : "/admin/login";
+      navigate(workspacePath, { replace: true });
     } catch (err) {
       setError(
         err instanceof Error
@@ -506,7 +516,7 @@ export default function Home() {
           className="inline-flex items-center gap-2 transition hover:text-sky-400"
         >
           <LockKeyhole size={13} />
-          Platform Owner Login
+          Merchant Login
         </Link>
       </footer>
 
