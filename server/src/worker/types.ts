@@ -24,7 +24,6 @@ export type WorkerEnv = {
   CLIENT_URL?: string;
   ENVIRONMENT?: string;
   ALLOW_MOCK_PLAN_SWITCH?: string;
-  OWNER_EMAIL?: string;
   JWT_SECRET?: string;
   GROQ_API_KEY?: string;
   GROQ_MODEL?: string;

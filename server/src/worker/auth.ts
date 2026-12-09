@@ -208,7 +208,7 @@ export const workerAuthMiddleware: MiddlewareHandler<
     );
   }
 
-  if (!["platform_owner", "store_owner"].includes(role)) {
+  if (role !== "store_owner") {
     return c.json(
       { success: false, error: "Administrator access required." },
       403,
@@ -296,7 +296,7 @@ export function getAuthenticatedAdmin(
 }
 
 /**
- * Authenticates a customer, platform administrator, or merchant account.
+ * Authenticates a customer or merchant account.
  * Services using this middleware MUST branch on adminRole and scope every
  * customer query to customerId. It never upgrades a customer token to admin.
  */
@@ -340,7 +340,7 @@ export const accountAuthMiddleware: MiddlewareHandler<
   if (
     !id ||
     !payload.email ||
-    !["customer", "platform_owner", "store_owner"].includes(role)
+    !["customer", "store_owner"].includes(role)
   ) {
     return c.json(
       { success: false, error: "Invalid session." },

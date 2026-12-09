@@ -6,7 +6,6 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 CLIENT_URL = "http://localhost:5173"
 ENVIRONMENT = "development"
-OWNER_EMAIL = "toxicfullstackdeveloper@gmail.com"
 CLOUDINARY_CLOUD_NAME = "pmu8hxsk"
 
 [[d1_databases]]

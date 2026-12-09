@@ -4,14 +4,12 @@ import { useAuth } from "../../contexts/AuthContext";
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
-  requiredRole?: string;
   allowCustomer?: boolean;
   loginPath?: string;
 }
 
 export default function ProtectedRoute({
   children,
-  requiredRole,
   allowCustomer = false,
   loginPath = "/admin/login",
 }: ProtectedRouteProps) {
@@ -44,7 +42,7 @@ export default function ProtectedRoute({
 
   // Customer accounts must never enter administrator routes.
   if (customer && !admin) {
-    if (requiredRole || !allowCustomer) {
+    if (!allowCustomer) {
       return <Navigate to="/customer/dashboard" replace />;
     }
 
@@ -56,19 +54,8 @@ export default function ProtectedRoute({
     .toLowerCase();
 
   // Reject unexpected or missing administrator roles.
-  if (!["platform_owner", "store_owner"].includes(role)) {
+  if (role !== "store_owner") {
     return <Navigate to="/admin/login" replace />;
   }
-
-  // CEO-only routes require the platform owner role.
-  if (requiredRole === "platform_owner" && role !== "platform_owner") {
-    return <Navigate to="/admin" replace />;
-  }
-
-  // Merchant-only routes require the store owner role.
-  if (requiredRole === "store_owner" && role !== "store_owner") {
-    return <Navigate to="/admin" replace />;
-  }
-
-  return <>{children}</>;
+return <>{children}</>;
 }

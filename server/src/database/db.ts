@@ -438,62 +438,9 @@ ON products(supplier_product_id);
 `);
 
 /*
-SEED SINGLE OWNER ADMIN
---------------------------------------------------------------------------
+Admin accounts are created through the merchant signup flow.
+No CEO/platform-owner account is seeded here.
 */
-
-const adminCount = (
-  db.prepare("SELECT COUNT(*) as count FROM admin_users").get() as {
-    count: number;
-  }
-).count;
-
-if (adminCount === 0) {
-  const bootstrapEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
-
-  const bootstrapPassword = process.env.OWNER_PASSWORD;
-
-  if (!bootstrapEmail || !bootstrapPassword) {
-    throw new Error(
-      "No admin exists. Set OWNER_EMAIL and OWNER_PASSWORD in the server .env file before starting the API.",
-    );
-  }
-
-  if (bootstrapPassword.length < 8) {
-    throw new Error("OWNER_PASSWORD must be at least 8 characters long.");
-  }
-
-  const now = new Date().toISOString();
-
-  db.prepare(
-    `
-    INSERT INTO admin_users (
-      id,
-      email,
-      password_hash,
-      name,
-      phone,
-      role,
-      two_factor_enabled,
-      created_at,
-      updated_at
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `,
-  ).run(
-    "admin-1",
-    bootstrapEmail,
-    bcryptjs.hashSync(bootstrapPassword, 12),
-    "Store Owner",
-    null,
-    "platform_owner",
-    1,
-    now,
-    now,
-  );
-
-  console.log(`Created initial owner account for ${bootstrapEmail}.`);
-}
 
 /*
 SEED STORE CONFIG

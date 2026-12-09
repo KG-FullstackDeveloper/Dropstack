@@ -18,7 +18,7 @@ settingsService.get("/:workspace", accountAuthMiddleware, async (c) => {
     if (role === "customer" && !c.get("customerId")) {
       return c.json({ success: false, error: "Merchant authentication is required." }, 401);
     }
-    if (role !== "customer" && role !== "platform_owner") {
+    if (role !== "customer" && role !== "store_owner") {
       return c.json({ success: false, error: "Settings access is not available for this account." }, 403);
     }
     const key = scopedKey(c, workspace);
@@ -43,7 +43,7 @@ settingsService.patch("/:workspace", accountAuthMiddleware, async (c) => {
     if (role === "customer" && !c.get("customerId")) {
       return c.json({ success: false, error: "Merchant authentication is required." }, 401);
     }
-    if (role !== "customer" && role !== "platform_owner") {
+    if (role !== "customer" && role !== "store_owner") {
       return c.json({ success: false, error: "Settings access is not available for this account." }, 403);
     }
     const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));

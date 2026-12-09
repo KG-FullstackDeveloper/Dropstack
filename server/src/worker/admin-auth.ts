@@ -100,11 +100,6 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
     const email =
       typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body.password === "string" ? body.password : "";
-    const allowedOwnerEmail = (
-      c.env.OWNER_EMAIL || "toxicfullstackdeveloper@gmail.com"
-    )
-      .trim()
-      .toLowerCase();
 
     if (!email || !password) {
       return c.json(
@@ -120,15 +115,6 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
       );
     }
 
-    if (email !== allowedOwnerEmail) {
-      return c.json(
-        {
-          success: false,
-          error: "This signup is restricted to the platform owner email only.",
-        },
-        403,
-      );
-    }
 
     if (password.length < 8) {
       return c.json(
@@ -176,7 +162,7 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
         passwordHash,
         name || email.split("@")[0],
         null,
-        "platform_owner",
+        "store_owner",
         0,
         now,
         now,
@@ -198,7 +184,7 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
         id,
         email,
         name: name || email.split("@")[0],
-        role: "platform_owner",
+        role: "store_owner",
       },
       secret,
       60 * 60 * 12, // 12-hour session lifetime
@@ -212,7 +198,7 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
           id,
           email,
           name: name || email.split("@")[0],
-          role: "platform_owner",
+          role: "store_owner",
         },
       },
     });

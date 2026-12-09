@@ -26,7 +26,6 @@
   Activity,
   ShieldCheck,
   Globe2,
-  MessageCircle,
   BadgePercent,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -43,7 +42,6 @@ const Payments = lazy(() => import("./admin/Payments"));
 const Shipping = lazy(() => import("./admin/Shipping"));
 const Customers = lazy(() => import("./admin/Customers"));
 const Inventory = lazy(() => import("./admin/Inventory"));
-const SupportInbox = lazy(() => import("./admin/SupportInbox"));
 const StoreContent = lazy(() => import("./StoreContent"));
 const StorePage = lazy(() => import("./StorePage"));
 const Stores = lazy(() => import("./Stores"));
@@ -65,7 +63,6 @@ const primaryNavigation = [
 ] as const;
 
 const operationsNavigation = [
-  { label: "Support Inbox", icon: MessageCircle },
   { label: "Fulfillment", icon: PackageCheck },
   { label: "Shipping", icon: Truck },
   { label: "Payments", icon: CreditCard },
@@ -152,7 +149,6 @@ type PageKey =
   | "Payments"
   | "Discounts"
   | "Shipping"
-  | "Support Inbox"
   | "Store Page"
   | "Store Content"
   | "Inventory"
@@ -307,8 +303,6 @@ export default function Admin() {
         return <Orders />;
       case "Fulfillment":
         return <FulfillmentCenter />;
-      case "Support Inbox":
-        return <SupportInbox />;
       case "Products":
         return <Products />;
       case "Customers":
@@ -345,7 +339,6 @@ export default function Admin() {
     customer?.role?.trim().toLowerCase() ||
     "store_owner";
   const isCustomerAccount = accountRole === "customer";
-  const isPlatformOwner = accountRole === "platform_owner";
 
   const filteredSearch = allPages.filter((item) =>
     item.label.toLowerCase().includes(search.toLowerCase().trim()),
@@ -577,20 +570,6 @@ export default function Admin() {
 
         {renderNavGroup("Sales", primaryNavigation.slice(1))}
         {renderNavGroup("Operations", operationsNavigation)}
-
-        {isPlatformOwner && (
-          <div className="mb-5">
-            <Link
-              to="/platform-owner"
-              className={navClass(false, sidebarCollapsed)}
-            >
-              <ShieldCheck size={17} />
-              {!sidebarCollapsed && (
-                <span className="flex-1">CEO Dashboard</span>
-              )}
-            </Link>
-          </div>
-        )}
 
         {!isCustomerAccount && (
           <div className="mb-5">
@@ -864,9 +843,7 @@ export default function Admin() {
                     <p className="mt-1 text-xs text-slate-400">
                       {isCustomerAccount
                         ? "Customer account"
-                        : isPlatformOwner
-                          ? "Platform owner"
-                          : "Store Owner · Administrator"}
+                        : "Store Owner · Administrator"}
                     </p>
                   </div>
                   <Link
@@ -877,17 +854,7 @@ export default function Admin() {
                     <User size={16} />
                     Profile
                   </Link>
-                  {isPlatformOwner && (
-                    <Link
-                      to="/platform-owner"
-                      onClick={() => setProfileOpen(false)}
-                      className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
-                    >
-                      <ShieldCheck size={16} />
-                      Platform owner portal
-                    </Link>
-                  )}
-                  <button
+<button
                     type="button"
                     onClick={() => {
                       setProfileOpen(false);

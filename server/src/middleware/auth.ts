@@ -56,7 +56,11 @@ export const authMiddleware: MiddlewareHandler<{
       );
     }
 
-    const normalizedRole = String(decoded.role || "store_owner").trim();
+    const normalizedRole = String(decoded.role || "store_owner").trim().toLowerCase();
+
+    if (normalizedRole !== "store_owner" && normalizedRole !== "customer") {
+      return c.json({ success: false, error: "Administrator access required." }, 403);
+    }
 
     c.set("adminId", adminId);
     c.set("adminEmail", decoded.email);

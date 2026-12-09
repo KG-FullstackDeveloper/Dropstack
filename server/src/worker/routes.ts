@@ -136,7 +136,7 @@ routes.get("/auth/me", workerAuthMiddleware, async (c) => {
 });
 
 // Public contact form.
-// This is deliberately separate from the CEO-only admin service.
+// Public contact form is separate from authenticated merchant services.
 routes.route("/contact", contactService);
 
 // Application services

@@ -34,9 +34,6 @@ const NigeriaAdmin = lazy(() => import("./pages/NigeriaAdmin"));
 const MEOAI = lazy(() => import("./pages/MEOAI"));
 const AdminLogin = lazy(() => import("./pages/AdminLogin"));
 const Profile = lazy(() => import("./pages/Profile"));
-const PlatformOwnerPortal = lazy(
-  () => import("./pages/PlatformOwnerPortal"),
-);
 const MEOAssistant = lazy(() => import("./components/MEOAssistant"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const LuxuryStorefront = lazy(
@@ -52,8 +49,6 @@ function SEOManager() {
     const isAdminPage =
       path === "/admin" ||
       path.startsWith("/admin/") ||
-      path === "/platform-owner" ||
-      path.startsWith("/platform-owner/") ||
       path === "/nigeria-admin" ||
       path.startsWith("/nigeria-admin/") ||
       path.startsWith("/customer/") ||
@@ -67,7 +62,6 @@ function SEOManager() {
       "/admin",
       "/admin/ai",
       "/admin/profile",
-      "/platform-owner",
       "/nigeria-admin",
       "/nigeria-admin/profile",
       "/workspaces",
@@ -326,18 +320,7 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-
-          {/* Platform owner only */}
-          <Route
-            path="/platform-owner"
-            element={
-              <ProtectedRoute requiredRole="platform_owner">
-                <PlatformOwnerPortal />
-              </ProtectedRoute>
-            }
-          />
-
-          {/* Nigeria workspace remains separate */}
+{/* Nigeria workspace remains separate */}
           <Route
             path="/nigeria-admin"
             element={

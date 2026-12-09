@@ -6,7 +6,6 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 CLIENT_URL = "https://dropstack-global.pages.dev"
 ENVIRONMENT = "production"
-OWNER_EMAIL = "toxicfullstackdeveloper@gmail.com"
 CLOUDINARY_CLOUD_NAME = "pmu8hxsk"
 
 [[d1_databases]]
