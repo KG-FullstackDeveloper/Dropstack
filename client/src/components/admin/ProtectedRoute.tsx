@@ -11,7 +11,7 @@ interface ProtectedRouteProps {
 export default function ProtectedRoute({
   children,
   allowCustomer = false,
-  loginPath = "/admin/login",
+  loginPath = "/merchant/login",
 }: ProtectedRouteProps) {
   const { admin, customer, loading } = useAuth();
   const location = useLocation();
@@ -45,7 +45,7 @@ export default function ProtectedRoute({
     if (!allowCustomer) {
       return (
         <Navigate
-          to="/admin/login"
+          to="/merchant/login"
           replace
           state={{ from: location }}
         />
@@ -61,7 +61,7 @@ export default function ProtectedRoute({
 
   // Reject unexpected or missing administrator roles.
   if (role !== "store_owner") {
-    return <Navigate to="/admin/login" replace />;
+    return <Navigate to="/merchant/login" replace />;
   }
 return <>{children}</>;
 }

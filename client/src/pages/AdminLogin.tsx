@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -34,7 +34,6 @@ const fieldClass =
 export default function AdminLogin() {
   const { loading, admin, login, signup } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -59,14 +58,11 @@ export default function AdminLogin() {
   const smoothX = useSpring(mouseX, { stiffness: 70, damping: 25 });
   const smoothY = useSpring(mouseY, { stiffness: 70, damping: 25 });
 
-  const redirectTo =
-    (location.state as { from?: string } | null)?.from || "/admin";
-
   useEffect(() => {
     if (!admin) return;
 
-    navigate(redirectTo, { replace: true });
-  }, [admin, navigate, redirectTo]);
+    navigate("/admin", { replace: true });
+  }, [admin, navigate]);
 
   function handleMouseMove(event: React.MouseEvent<HTMLElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -111,7 +107,7 @@ export default function AdminLogin() {
     clearMessages();
 
     if (!email.trim()) {
-      setError("Enter your administrator email.");
+      setError("Enter your merchant email.");
       return;
     }
 
@@ -213,10 +209,10 @@ export default function AdminLogin() {
   };
 
   const recoveryDescription: Record<RecoveryStep, string> = {
-    email: "Enter your administrator email to begin secure account recovery.",
+    email: "Enter your merchant email to begin secure account recovery.",
     code: "Enter the six-digit verification code sent to your email.",
     password: "Choose a strong new password with at least 12 characters.",
-    success: "Your administrator password has been updated successfully.",
+    success: "Your merchant password has been updated successfully.",
   };
 
   const busyButton = (label: string) => (
@@ -303,7 +299,7 @@ export default function AdminLogin() {
               size={15}
               className="transition group-hover:-translate-x-1"
             />
-            <span className="hidden sm:inline">Back to platform</span>
+            <span className="hidden sm:inline">Back to store</span>
             <span className="sm:hidden">Back</span>
           </button>
         </header>
@@ -319,7 +315,7 @@ export default function AdminLogin() {
           >
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-400/[0.07] px-3.5 py-2 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-300">
               <Sparkles size={13} />
-              Private administrator portal
+              Merchant sign-in
             </div>
 
             {/* Abstract animated orbital artwork */}
@@ -459,15 +455,15 @@ export default function AdminLogin() {
                     {isRecovery
                       ? recoveryTitle[recoveryStep]
                       : mode === "signup"
-                        ? "Create your admin account"
+                        ? "Create your merchant account"
                         : "Welcome back."}
                   </h2>
                   <p className="mt-2 text-sm leading-6 text-slate-400">
                     {isRecovery
                       ? recoveryDescription[recoveryStep]
                       : mode === "signup"
-                        ? "Set up your own admin account with your email and a new password."
-                        : "Sign in to access your commerce command center."}
+                        ? "Set up your merchant account with your email and a new password."
+                        : "Sign in to open your merchant dashboard."}
                   </p>
                 </motion.div>
 
@@ -516,7 +512,7 @@ export default function AdminLogin() {
 
                     <div>
                       <label className="mb-2.5 block text-xs font-semibold text-slate-300">
-                        {mode === "signup" ? "Business email" : "Email address"}
+                        {mode === "signup" ? "Business email" : "Merchant email"}
                       </label>
                       <div className="relative">
                         <Mail
@@ -610,15 +606,15 @@ export default function AdminLogin() {
                     {primaryButton(
                       mode === "signup"
                         ? "Create account"
-                        : "Enter command center",
+                        : "Open merchant dashboard",
                       mode === "signup"
                         ? "Creating account..."
                         : "Signing in...",
                     )}
                     <p className="text-center text-[11px] leading-5 text-slate-500">
                       {mode === "signup"
-                        ? "Use your email and a new password to claim your own protected admin account."
-                        : "Authorized administrators only. All access is protected."}
+                        ? "Use your email and a new password to create your merchant account."
+                        : "Merchant access only. Your account is protected."}
                     </p>
                   </form>
                 ) : recoveryStep === "email" ? (
@@ -628,7 +624,7 @@ export default function AdminLogin() {
                   >
                     <div>
                       <label className="mb-2.5 block text-xs font-semibold text-slate-300">
-                        Administrator email
+                        Merchant email
                       </label>
                       <div className="relative">
                         <Mail
@@ -752,7 +748,7 @@ export default function AdminLogin() {
 
                 <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500">
                   <ShieldCheck size={14} className="text-emerald-400" />
-                  Private workspace · Secure administrator access
+                  Merchant workspace · Secure sign-in
                 </div>
               </div>
             </div>
@@ -766,7 +762,7 @@ export default function AdminLogin() {
               {
                 icon: ShieldCheck,
                 title: "Secure by design",
-                text: "Protected tools for authorized administrators.",
+                text: "Protected tools for your merchant business.",
               },
               {
                 icon: Globe2,

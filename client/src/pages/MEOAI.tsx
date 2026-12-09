@@ -229,7 +229,7 @@ export default function MEOAI() {
       if (response.status === 401 || response.status === 403) {
         localStorage.removeItem("merchant_token");
         window.dispatchEvent(new Event("meo:merchant-auth-changed"));
-        window.location.assign("/admin/login");
+        window.location.assign("/merchant/login");
       }
 
       const data = await response.json();
@@ -346,7 +346,7 @@ export default function MEOAI() {
         if (response.status === 401 || response.status === 403) {
           localStorage.removeItem("merchant_token");
           window.dispatchEvent(new Event("meo:merchant-auth-changed"));
-          window.location.assign("/admin/login");
+          window.location.assign("/merchant/login");
         }
 
         const data = await response.json();

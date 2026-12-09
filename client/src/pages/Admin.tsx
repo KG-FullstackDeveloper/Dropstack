@@ -346,7 +346,7 @@ export default function Admin() {
 
   function signOut() {
     logoutSession();
-    navigateRouter(isCustomerAccount ? "/customer/login" : "/admin/login", {
+    navigateRouter(isCustomerAccount ? "/" : "/merchant/login", {
       replace: true,
     });
   }

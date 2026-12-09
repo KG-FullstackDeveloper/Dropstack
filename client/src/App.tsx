@@ -49,6 +49,7 @@ function SEOManager() {
     const isAdminPage =
       path === "/admin" ||
       path.startsWith("/admin/") ||
+      path === "/merchant/login" ||
       path === "/nigeria-admin" ||
       path.startsWith("/nigeria-admin/") ||
       path.startsWith("/customer/") ||
@@ -58,6 +59,7 @@ function SEOManager() {
 
     const knownExactPaths = new Set([
       "/",
+      "/merchant/login",
       "/admin/login",
       "/admin",
       "/admin/ai",
@@ -202,6 +204,7 @@ function PlatformAssistant() {
 
   if (
     path === "/" ||
+    path === "/merchant/login" ||
     path === "/admin/login" ||
     path.startsWith("/customer/")
   ) {
@@ -256,14 +259,15 @@ export default function App() {
           {/* Public homepage */}
           <Route path="/" element={<Home />} />
 
-          {/* Admin authentication */}
+          {/* Merchant authentication */}
           <Route
-            path="/admin/login"
+            path="/merchant/login"
             element={<AdminLogin />}
           />
 
-          {/* Preserve commonly shared legacy links without sending users to 404. */}
-          <Route path="/login" element={<Navigate to="/admin/login" replace />} />
+          {/* Legacy sign-in URLs now lead to merchant authentication. */}
+          <Route path="/admin/login" element={<Navigate to="/merchant/login" replace />} />
+          <Route path="/login" element={<Navigate to="/merchant/login" replace />} />
           <Route path="/dashboard" element={<Navigate to="/admin" replace />} />
           <Route path="/admin/settings" element={<Navigate to="/admin?settings=general" replace />} />
 

@@ -115,7 +115,7 @@ export default function Home() {
           ? "/digital-products"
           : workspaceType === "affiliate_marketing"
             ? "/affiliate"
-            : "/admin/login";
+            : "/shop";
       navigate(workspacePath, { replace: true });
     } catch (err) {
       setError(
@@ -162,14 +162,13 @@ export default function Home() {
               {dark ? <Sun size={17} /> : <Moon size={17} />}
             </button>
 
-            <button
-              type="button"
-              onClick={() => openAuth("login")}
+            <Link
+              to="/merchant/login"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-emerald-400 px-3 text-xs font-extrabold text-slate-950 shadow-lg shadow-emerald-500/10 transition hover:-translate-y-0.5 hover:bg-emerald-300 sm:h-11 sm:px-5 sm:text-sm"
             >
               <LockKeyhole size={15} />
               Sign In
-            </button>
+            </Link>
 
             <button
               type="button"
@@ -179,12 +178,13 @@ export default function Home() {
               Sign Up
             </button>
 
-            <Link
-              to="/admin/login"
+            <button
+              type="button"
+              onClick={() => openAuth("login")}
               className="hidden h-11 items-center gap-2 rounded-full border border-white/10 px-5 text-sm font-bold text-slate-300 transition hover:border-sky-400/50 hover:bg-sky-500/10 md:inline-flex"
             >
-              Platform Owner
-            </Link>
+              Shopper Sign In
+            </button>
           </div>
         </div>
       </header>
@@ -248,7 +248,7 @@ export default function Home() {
                 className={`inline-flex h-14 items-center gap-2 rounded-full border px-6 text-sm font-bold transition hover:-translate-y-1 hover:border-emerald-400/50 hover:bg-emerald-400/10 ${theme.panel}`}
               >
                 <LockKeyhole size={17} className="text-emerald-400" />
-                Sign In
+                Shopper Sign In
               </button>
             </motion.div>
 
@@ -512,7 +512,7 @@ export default function Home() {
       >
         <span>© {new Date().getFullYear()} Zelstack Ecommerce</span>
         <Link
-          to="/admin/login"
+          to="/merchant/login"
           className="inline-flex items-center gap-2 transition hover:text-sky-400"
         >
           <LockKeyhole size={13} />
