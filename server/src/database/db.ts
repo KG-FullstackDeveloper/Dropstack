@@ -6,7 +6,7 @@ import { runSqliteMigrations } from "./migrations";
 
 const DB_PATH = process.env.DATABASE_PATH
   ? path.resolve(process.env.DATABASE_PATH)
-  : fileURLToPath(new URL("../../dropstack.db", import.meta.url));
+  : fileURLToPath(new URL("../../zelstack.db", import.meta.url));
 
 export const db = new Database(DB_PATH);
 

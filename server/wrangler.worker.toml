@@ -9,5 +9,5 @@ ENVIRONMENT = "staging"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "dropstack-global-staging"
+database_name = "zelstack-global-staging"
 database_id = "16da248e-5e85-41e8-b1c1-5ef525550ae9"

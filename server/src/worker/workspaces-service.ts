@@ -80,9 +80,7 @@ function addOneMonth(date: Date): Date {
   return next;
 }
 
-async function getActiveCustomer(
-  c: Context<WorkerEnvironment>,
-) {
+async function getActiveCustomer(c: Context<WorkerEnvironment>) {
   const customerId = c.get("customerId");
   if (!customerId) return null;
 
@@ -156,7 +154,9 @@ async function ensureFreeSubscription(
     .run();
 
   if (!result.success) {
-    throw new Error(result.error || "Unable to create the workspace free plan.");
+    throw new Error(
+      result.error || "Unable to create the workspace free plan.",
+    );
   }
 }
 
@@ -168,7 +168,10 @@ workspacesService.get("/", async (c) => {
     const customer = await getActiveCustomer(c);
     if (!customer) {
       return c.json(
-        { success: false, error: "Customer account is unavailable or suspended." },
+        {
+          success: false,
+          error: "Customer account is unavailable or suspended.",
+        },
         403,
       );
     }
@@ -206,7 +209,11 @@ workspacesService.get("/", async (c) => {
       ).all<WorkspacePlanRecord>(),
     ]);
 
-    if (!catalogResult.success || !workspaceResult.success || !planResult.success) {
+    if (
+      !catalogResult.success ||
+      !workspaceResult.success ||
+      !planResult.success
+    ) {
       throw new Error("Workspace data query failed.");
     }
 
@@ -239,7 +246,9 @@ workspacesService.get("/", async (c) => {
       description: item.description,
       status: item.availability_status,
       canSelfActivate: Boolean(item.self_service),
-      activated: workspaces.some((workspace) => workspace.type === item.workspace_type),
+      activated: workspaces.some(
+        (workspace) => workspace.type === item.workspace_type,
+      ),
     }));
 
     const plans = (planResult.results ?? []).map((item) => ({
@@ -279,7 +288,10 @@ workspacesService.post("/activate", async (c) => {
     const customer = await getActiveCustomer(c);
     if (!customer) {
       return c.json(
-        { success: false, error: "Customer account is unavailable or suspended." },
+        {
+          success: false,
+          error: "Customer account is unavailable or suspended.",
+        },
         403,
       );
     }
@@ -287,7 +299,10 @@ workspacesService.post("/activate", async (c) => {
     const body = await c.req.json<{ workspaceType?: string }>();
     const requestedType = String(body.workspaceType ?? "").trim();
     if (!isWorkspaceType(requestedType)) {
-      return c.json({ success: false, error: "Select a valid workspace." }, 400);
+      return c.json(
+        { success: false, error: "Select a valid workspace." },
+        400,
+      );
     }
 
     const definition = await c.env.DB.prepare(
@@ -302,7 +317,11 @@ workspacesService.post("/activate", async (c) => {
         self_service: number;
       }>();
 
-    if (!definition || definition.availability_status !== "active" || !definition.self_service) {
+    if (
+      !definition ||
+      definition.availability_status !== "active" ||
+      !definition.self_service
+    ) {
       return c.json(
         { success: false, error: "This workspace is not available yet." },
         409,
@@ -331,7 +350,10 @@ workspacesService.post("/activate", async (c) => {
 
       if (!freePlan) {
         return c.json(
-          { success: false, error: "The free starting plan is not configured." },
+          {
+            success: false,
+            error: "The free starting plan is not configured.",
+          },
           500,
         );
       }
@@ -342,12 +364,25 @@ workspacesService.post("/activate", async (c) => {
              id, owner_customer_id, workspace_type, display_name,
              status, created_at, updated_at, last_accessed_at
            ) VALUES (?, ?, ?, ?, 'active', ?, ?, ?)`,
-        ).bind(workspaceId, customer.id, requestedType, definition.display_name, now, now, now),
+        ).bind(
+          workspaceId,
+          customer.id,
+          requestedType,
+          definition.display_name,
+          now,
+          now,
+          now,
+        ),
         c.env.DB.prepare(
           `INSERT INTO workspace_members (
              id, workspace_id, customer_id, role, permissions_json, created_at
            ) VALUES (?, ?, ?, 'owner', '{"all":true}', ?)`,
-        ).bind(`membership_${crypto.randomUUID()}`, workspaceId, customer.id, now),
+        ).bind(
+          `membership_${crypto.randomUUID()}`,
+          workspaceId,
+          customer.id,
+          now,
+        ),
         c.env.DB.prepare(
           `INSERT INTO workspace_subscriptions (
              id, workspace_id, plan_id, status, billing_currency, amount_minor,
@@ -387,15 +422,25 @@ workspacesService.post("/activate", async (c) => {
       .bind(requestedType, now, customer.id)
       .run();
 
-    return c.json({
-      success: true,
-      message: `${definition.display_name} is now active on your Dropstack account.`,
-      data: { workspaceId, workspaceType: requestedType, name: definition.display_name },
-    }, 201);
+    return c.json(
+      {
+        success: true,
+        message: `${definition.display_name} is now active on your Zelstack account.`,
+        data: {
+          workspaceId,
+          workspaceType: requestedType,
+          name: definition.display_name,
+        },
+      },
+      201,
+    );
   } catch (error) {
     console.error("Workspace activation failed:", error);
     return c.json(
-      { success: false, error: "Unable to activate this workspace. Please try again." },
+      {
+        success: false,
+        error: "Unable to activate this workspace. Please try again.",
+      },
       500,
     );
   }
@@ -407,14 +452,20 @@ workspacesService.post("/:workspaceType/select", async (c) => {
     const customer = await getActiveCustomer(c);
     if (!customer) {
       return c.json(
-        { success: false, error: "Customer account is unavailable or suspended." },
+        {
+          success: false,
+          error: "Customer account is unavailable or suspended.",
+        },
         403,
       );
     }
 
     const workspaceType = c.req.param("workspaceType");
     if (!isWorkspaceType(workspaceType)) {
-      return c.json({ success: false, error: "Select a valid workspace." }, 400);
+      return c.json(
+        { success: false, error: "Select a valid workspace." },
+        400,
+      );
     }
 
     const workspace = await c.env.DB.prepare(
@@ -426,7 +477,10 @@ workspacesService.post("/:workspaceType/select", async (c) => {
       .first<{ id: string }>();
 
     if (!workspace) {
-      return c.json({ success: false, error: "Activate this workspace first." }, 404);
+      return c.json(
+        { success: false, error: "Activate this workspace first." },
+        404,
+      );
     }
 
     const now = new Date().toISOString();
@@ -457,10 +511,18 @@ workspacesService.post("/:workspaceType/select", async (c) => {
 // Real Paystack checkout and recurring billing are intentionally not wired here.
 workspacesService.post("/:workspaceType/mock-plan", async (c) => {
   try {
-    const environment = String(c.env.ENVIRONMENT ?? "development").toLowerCase();
-    if (environment === "production" && c.env.ALLOW_MOCK_PLAN_SWITCH !== "true") {
+    const environment = String(
+      c.env.ENVIRONMENT ?? "development",
+    ).toLowerCase();
+    if (
+      environment === "production" &&
+      c.env.ALLOW_MOCK_PLAN_SWITCH !== "true"
+    ) {
       return c.json(
-        { success: false, error: "Mock plan switching is disabled in production." },
+        {
+          success: false,
+          error: "Mock plan switching is disabled in production.",
+        },
         403,
       );
     }
@@ -468,24 +530,33 @@ workspacesService.post("/:workspaceType/mock-plan", async (c) => {
     const customer = await getActiveCustomer(c);
     if (!customer) {
       return c.json(
-        { success: false, error: "Customer account is unavailable or suspended." },
+        {
+          success: false,
+          error: "Customer account is unavailable or suspended.",
+        },
         403,
       );
     }
 
     const workspaceType = c.req.param("workspaceType");
     if (!isWorkspaceType(workspaceType) || workspaceType === "freelance_hub") {
-      return c.json({ success: false, error: "This workspace cannot change plans." }, 400);
+      return c.json(
+        { success: false, error: "This workspace cannot change plans." },
+        400,
+      );
     }
 
     const body = await c.req.json<{
       planCode?: string;
       billingCurrency?: "NGN" | "USD";
     }>();
-    const planCode = String(body.planCode ?? "").trim().toLowerCase();
-    const currency = body.billingCurrency === "NGN" || body.billingCurrency === "USD"
-      ? body.billingCurrency
-      : null;
+    const planCode = String(body.planCode ?? "")
+      .trim()
+      .toLowerCase();
+    const currency =
+      body.billingCurrency === "NGN" || body.billingCurrency === "USD"
+        ? body.billingCurrency
+        : null;
 
     const [workspace, plan] = await Promise.all([
       c.env.DB.prepare(
@@ -507,15 +578,29 @@ workspacesService.post("/:workspaceType/mock-plan", async (c) => {
     ]);
 
     if (!workspace) {
-      return c.json({ success: false, error: "Activate this workspace first." }, 404);
+      return c.json(
+        { success: false, error: "Activate this workspace first." },
+        404,
+      );
     }
     if (!plan) {
-      return c.json({ success: false, error: "That plan is not available for this workspace." }, 404);
+      return c.json(
+        {
+          success: false,
+          error: "That plan is not available for this workspace.",
+        },
+        404,
+      );
     }
 
-    const isFree = Number(plan.price_ngn_minor ?? 0) === 0 && Number(plan.price_usd_minor ?? 0) === 0;
+    const isFree =
+      Number(plan.price_ngn_minor ?? 0) === 0 &&
+      Number(plan.price_usd_minor ?? 0) === 0;
     if (!isFree && !currency) {
-      return c.json({ success: false, error: "Choose NGN or USD for this subscription." }, 400);
+      return c.json(
+        { success: false, error: "Choose NGN or USD for this subscription." },
+        400,
+      );
     }
 
     const amountMinor = isFree
@@ -526,7 +611,10 @@ workspacesService.post("/:workspaceType/mock-plan", async (c) => {
 
     if (amountMinor === null || amountMinor === undefined) {
       return c.json(
-        { success: false, error: `This plan is not currently priced in ${currency}.` },
+        {
+          success: false,
+          error: `This plan is not currently priced in ${currency}.`,
+        },
         400,
       );
     }

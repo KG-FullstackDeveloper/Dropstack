@@ -19,9 +19,9 @@ dist-ssr/
 .DS_Store
 server/backups/
 server/.env
-server/dropstack.db
-server/dropstack.db-wal
-server/dropstack.db-shm
+server/zelstack.db
+server/zelstack.db-wal
+server/zelstack.db-shm
 
 # Local backups and exported archives
 *-backup*/

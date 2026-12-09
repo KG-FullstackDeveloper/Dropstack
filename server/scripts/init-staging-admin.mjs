@@ -3,8 +3,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
 
-const email =
-  process.env.STAGING_ADMIN_EMAIL || "staging-admin@dropstack.local";
+const email = process.env.STAGING_ADMIN_EMAIL || "staging-admin@zelstack.local";
 const password = process.env.STAGING_ADMIN_PASSWORD;
 
 if (!password) {
@@ -53,7 +52,7 @@ const command = [
   "wrangler@4.156.0",
   "d1",
   "execute",
-  "dropstack-global-staging",
+  "zelstack-global-staging",
   "--config",
   "wrangler.worker.toml",
   "--remote",

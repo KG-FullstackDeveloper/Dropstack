@@ -1,4 +1,3 @@
-
 import {
   ArrowRight,
   BarChart3,
@@ -24,10 +23,7 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import { motion, type Variants } from "framer-motion";
 import { useState, type FormEvent } from "react";
-import {
-  loginCustomer,
-  registerCustomer,
-} from "../services/customerApi";
+import { loginCustomer, registerCustomer } from "../services/customerApi";
 
 const reveal: Variants = {
   hidden: { opacity: 0, y: 24 },
@@ -136,7 +132,7 @@ export default function Home() {
             </span>
             <span>
               <span className="block text-lg font-black tracking-tight">
-                Dropstack
+                Zelstack
               </span>
               <span
                 className={`block text-[9px] font-bold uppercase tracking-[0.25em] ${theme.muted}`}
@@ -218,7 +214,7 @@ export default function Home() {
               variants={reveal}
               className={`mt-7 max-w-xl text-base leading-8 sm:text-lg ${theme.muted}`}
             >
-              Meet Dropstack Global Ecommerce — your ecommerce command center.
+              Meet Zelstack Global Ecommerce — your ecommerce command center.
               Manage stores, products, orders, customers, inventory, and
               business performance from one intelligent workspace.
             </motion.p>
@@ -504,7 +500,7 @@ export default function Home() {
       <footer
         className={`mx-auto flex max-w-7xl flex-col gap-4 px-5 py-8 text-xs sm:flex-row sm:items-center sm:justify-between sm:px-8 ${theme.muted}`}
       >
-        <span>© {new Date().getFullYear()} Dropstack Global Ecommerce</span>
+        <span>© {new Date().getFullYear()} Zelstack Global Ecommerce</span>
         <Link
           to="/admin/login"
           className="inline-flex items-center gap-2 transition hover:text-sky-400"
@@ -545,7 +541,7 @@ export default function Home() {
                 <ShoppingBag size={23} />
               </div>
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-emerald-400">
-                Dropstack Global
+                Zelstack Global
               </p>
               <h2
                 id="customer-auth-title"
@@ -699,7 +695,9 @@ export default function Home() {
               </button>
             </form>
 
-            <div className={`mt-6 border-t pt-5 text-center text-sm ${theme.panel}`}>
+            <div
+              className={`mt-6 border-t pt-5 text-center text-sm ${theme.panel}`}
+            >
               {authMode === "register" ? (
                 <>
                   <span className={theme.muted}>Already have an account? </span>
@@ -713,7 +711,7 @@ export default function Home() {
                 </>
               ) : (
                 <>
-                  <span className={theme.muted}>New to Dropstack? </span>
+                  <span className={theme.muted}>New to Zelstack? </span>
                   <button
                     type="button"
                     onClick={() => openAuth("register")}

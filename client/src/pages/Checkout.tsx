@@ -42,11 +42,11 @@ interface CheckoutProps {
   ) => void;
 }
 
-// Customer-facing explanation of the Dropstack Global business model.
+// Customer-facing explanation of the Zelstack Global business model.
 function FactoryDirectNotice() {
   return (
     <section
-      aria-label="Dropstack Global factory-direct shopping information"
+      aria-label="Zelstack Global factory-direct shopping information"
       className="rounded-3xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-amber-50 p-5 shadow-sm sm:p-6"
     >
       <div className="flex items-start gap-3">
@@ -56,7 +56,7 @@ function FactoryDirectNotice() {
 
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-800">
-            Dropstack Global
+            Zelstack Global
           </p>
 
           <h2 className="mt-1 text-lg font-semibold text-slate-950 sm:text-xl">
@@ -143,7 +143,11 @@ export default function Checkout({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [discountCode, setDiscountCode] = useState("");
-  const [appliedDiscount, setAppliedDiscount] = useState<{ code: string; amount: number; type: string } | null>(null);
+  const [appliedDiscount, setAppliedDiscount] = useState<{
+    code: string;
+    amount: number;
+    type: string;
+  } | null>(null);
   const [discountMessage, setDiscountMessage] = useState("");
   const [checkingDiscount, setCheckingDiscount] = useState(false);
 
@@ -204,20 +208,56 @@ export default function Checkout({
 
   async function applyDiscount() {
     const code = discountCode.trim().toUpperCase();
-    if (!code) { setDiscountMessage("Enter a discount code first."); return; }
-    setCheckingDiscount(true); setDiscountMessage("");
+    if (!code) {
+      setDiscountMessage("Enter a discount code first.");
+      return;
+    }
+    setCheckingDiscount(true);
+    setDiscountMessage("");
     try {
-      const apiBase = (import.meta.env.VITE_API_URL || "http://localhost:4000").replace(/\/+$/, "").replace(/\/api$/i, "");
-      const response = await fetch(`${apiBase}/api/discounts/validate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ storeId, code, subtotal, shipping: shippingFee, items: cart.map(item => ({ productId: item.product.id, quantity: item.quantity, unitPrice: convertCurrency(getCartItemUnitPrice(item), item.product.currency || "USD", currency) })) }) });
+      const apiBase = (import.meta.env.VITE_API_URL || "http://localhost:4000")
+        .replace(/\/+$/, "")
+        .replace(/\/api$/i, "");
+      const response = await fetch(`${apiBase}/api/discounts/validate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storeId,
+          code,
+          subtotal,
+          shipping: shippingFee,
+          items: cart.map((item) => ({
+            productId: item.product.id,
+            quantity: item.quantity,
+            unitPrice: convertCurrency(
+              getCartItemUnitPrice(item),
+              item.product.currency || "USD",
+              currency,
+            ),
+          })),
+        }),
+      });
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.error || "This code cannot be applied.");
+      if (!response.ok || !result.success)
+        throw new Error(result.error || "This code cannot be applied.");
       const data = result.data;
-      setAppliedDiscount({ code: data.code, amount: Math.min(subtotal, Number(data.discountAmount || 0)), type: data.type });
+      setAppliedDiscount({
+        code: data.code,
+        amount: Math.min(subtotal, Number(data.discountAmount || 0)),
+        type: data.type,
+      });
       setDiscountMessage(data.message || "Discount applied.");
-    } catch (e) { setAppliedDiscount(null); setDiscountMessage(e instanceof Error ? e.message : "Unable to validate this code."); }
-    finally { setCheckingDiscount(false); }
+    } catch (e) {
+      setAppliedDiscount(null);
+      setDiscountMessage(
+        e instanceof Error ? e.message : "Unable to validate this code.",
+      );
+    } finally {
+      setCheckingDiscount(false);
+    }
   }
-  const deliveryTime = selectedShipping?.deliveryEstimate || getDeliveryTime(country);
+  const deliveryTime =
+    selectedShipping?.deliveryEstimate || getDeliveryTime(country);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -350,7 +390,7 @@ export default function Checkout({
 
         <div className="mb-8 sm:mb-10">
           <p className="text-sm font-medium uppercase tracking-[0.14em] text-slate-500">
-            Dropstack Global · Secure checkout
+            Zelstack Global · Secure checkout
           </p>
 
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl lg:text-5xl">
@@ -375,14 +415,57 @@ export default function Checkout({
               className="space-y-6 sm:space-y-7"
             >
               <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:p-7">
-                <h2 className="text-lg font-semibold text-slate-950">Discount code</h2>
-                <p className="mt-1 text-sm text-slate-500">Apply a valid code for this store.</p>
+                <h2 className="text-lg font-semibold text-slate-950">
+                  Discount code
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Apply a valid code for this store.
+                </p>
                 <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-                  <input aria-label="Discount code" value={discountCode} onChange={e => { setDiscountCode(e.target.value.toUpperCase()); setAppliedDiscount(null); setDiscountMessage(""); }} placeholder="Enter code" className="h-12 min-w-0 flex-1 rounded-xl border border-slate-200 px-4 text-base uppercase outline-none focus:border-slate-400" />
-                  <button type="button" onClick={applyDiscount} disabled={checkingDiscount} className="min-h-12 rounded-xl bg-slate-950 px-5 font-semibold text-white disabled:opacity-60">{checkingDiscount ? "Checking…" : appliedDiscount ? "Apply again" : "Apply code"}</button>
-                  {appliedDiscount && <button type="button" onClick={() => { setAppliedDiscount(null); setDiscountMessage("Discount removed."); }} className="min-h-12 rounded-xl border border-slate-200 px-4 font-medium">Remove</button>}
+                  <input
+                    aria-label="Discount code"
+                    value={discountCode}
+                    onChange={(e) => {
+                      setDiscountCode(e.target.value.toUpperCase());
+                      setAppliedDiscount(null);
+                      setDiscountMessage("");
+                    }}
+                    placeholder="Enter code"
+                    className="h-12 min-w-0 flex-1 rounded-xl border border-slate-200 px-4 text-base uppercase outline-none focus:border-slate-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={applyDiscount}
+                    disabled={checkingDiscount}
+                    className="min-h-12 rounded-xl bg-slate-950 px-5 font-semibold text-white disabled:opacity-60"
+                  >
+                    {checkingDiscount
+                      ? "Checking…"
+                      : appliedDiscount
+                        ? "Apply again"
+                        : "Apply code"}
+                  </button>
+                  {appliedDiscount && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedDiscount(null);
+                        setDiscountMessage("Discount removed.");
+                      }}
+                      className="min-h-12 rounded-xl border border-slate-200 px-4 font-medium"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
-                {discountMessage && <p role="status" className={`mt-3 text-sm ${appliedDiscount ? "text-emerald-700" : "text-slate-600"}`}>{discountMessage}</p>}
+                {discountMessage && (
+                  <p
+                    role="status"
+                    className={`mt-3 text-sm ${appliedDiscount ? "text-emerald-700" : "text-slate-600"}`}
+                  >
+                    {discountMessage}
+                  </p>
+                )}
               </section>
 
               <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:p-7">
@@ -547,7 +630,8 @@ export default function Checkout({
                       Free shipping
                     </h2>
                     <p className="mt-1 text-sm leading-6 text-slate-500">
-                      Shipping is included in the price you see. No extra shipping charge is added at checkout.
+                      Shipping is included in the price you see. No extra
+                      shipping charge is added at checkout.
                     </p>
                   </div>
                 </div>
@@ -559,8 +643,12 @@ export default function Checkout({
                 ) : selectedShipping ? (
                   <div className="flex flex-col gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900">Standard delivery</p>
-                      <p className="mt-1 text-sm leading-6 text-slate-600">{deliveryTime}</p>
+                      <p className="text-sm font-semibold text-slate-900">
+                        Standard delivery
+                      </p>
+                      <p className="mt-1 text-sm leading-6 text-slate-600">
+                        {deliveryTime}
+                      </p>
                     </div>
                     <span className="w-fit shrink-0 rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-emerald-700 ring-1 ring-emerald-100">
                       Free · {formatCurrency(0, currency)}
@@ -568,7 +656,8 @@ export default function Checkout({
                   </div>
                 ) : (
                   <p role="alert" className="text-sm text-red-700">
-                    {shippingError || "Delivery details are temporarily unavailable. Please try again."}
+                    {shippingError ||
+                      "Delivery details are temporarily unavailable. Please try again."}
                   </p>
                 )}
               </section>
@@ -707,7 +796,14 @@ export default function Checkout({
                   {formatCurrency(subtotal, currency)}
                 </span>
               </div>
-              {appliedDiscount && <div className="flex justify-between gap-4 text-emerald-700"><span>Discount ({appliedDiscount.code})</span><span className="font-medium">−{formatCurrency(discountAmount, currency)}</span></div>}
+              {appliedDiscount && (
+                <div className="flex justify-between gap-4 text-emerald-700">
+                  <span>Discount ({appliedDiscount.code})</span>
+                  <span className="font-medium">
+                    −{formatCurrency(discountAmount, currency)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between gap-4">
                 <span className="text-slate-500">Shipping</span>
                 <span className="font-medium text-emerald-700">

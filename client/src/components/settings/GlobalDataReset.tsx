@@ -82,7 +82,7 @@ export default function GlobalDataReset() {
           <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-500">
             <ShieldCheck size={15} className="mt-0.5 shrink-0" />
             Admin login/security records and Nigeria Ecommerce tables/settings
-            are preserved. Back up <code>server/dropstack.db</code> before
+            are preserved. Back up <code>server/zelstack.db</code> before
             resetting.
           </p>
         </div>

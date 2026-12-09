@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const testDirectory = mkdtempSync(path.join(tmpdir(), "dropstack-products-"));
+const testDirectory = mkdtempSync(path.join(tmpdir(), "zelstack-products-"));
 process.env.DATABASE_PATH = path.join(testDirectory, "test.db");
 process.env.JWT_SECRET = "test-only-secret-with-more-than-32-characters";
 process.env.OWNER_EMAIL = "test@example.invalid";
@@ -286,12 +286,12 @@ test("cloudinary upload signature encodes the correct scoped folder", async () =
   assert.equal(body.success, true);
   assert.equal(body.data?.scope, "products");
   assert.equal(body.data?.resourceType, "image");
-  assert.equal(body.data?.folder, "dropstack/products/images");
+  assert.equal(body.data?.folder, "zelstack/products/images");
   assert.equal(body.data?.publicId, "product-123/hero-shot");
 
   const expectedSignature = createHash("sha1")
     .update(
-      `folder=dropstack/products/images&public_id=product-123/hero-shot&timestamp=${body.data?.timestamp}test-api-secret`,
+      `folder=zelstack/products/images&public_id=product-123/hero-shot&timestamp=${body.data?.timestamp}test-api-secret`,
     )
     .digest("hex");
   assert.equal(body.data?.signature, expectedSignature);
@@ -425,14 +425,14 @@ test("Cloudinary signatures require admin auth and never reveal the secret", asy
   assert.equal(response.status, 200);
   assert.equal(body.data?.cloudName, "test-cloud");
   assert.equal(body.data?.apiKey, "test-api-key");
-  assert.equal(body.data?.folder, "dropstack/products/videos");
+  assert.equal(body.data?.folder, "zelstack/products/videos");
   assert.equal(body.data?.resourceType, "video");
   assert.equal("apiSecret" in (body.data ?? {}), false);
   assert.equal(JSON.stringify(body.data).includes("test-api-secret"), false);
 
   const expectedSignature = createHash("sha1")
     .update(
-      `folder=dropstack/products/videos&timestamp=${body.data?.timestamp}test-api-secret`,
+      `folder=zelstack/products/videos&timestamp=${body.data?.timestamp}test-api-secret`,
     )
     .digest("hex");
   assert.equal(body.data?.signature, expectedSignature);

@@ -1,4 +1,4 @@
-# Dropstack Ecommerce
+# Zelstack Ecommerce
 
 ## Local development
 
@@ -19,7 +19,7 @@ Create a consistent local SQLite backup with `npm run backup` from `server/`.
 Backups go to `server/backups/` by default and keep the newest seven files;
 set `BACKUP_DIRECTORY` or `BACKUP_KEEP` to customize this locally.
 
-The SQLite file defaults to `server/dropstack.db`, independent of the shell's
+The SQLite file defaults to `server/zelstack.db`, independent of the shell's
 working directory. Set `DATABASE_PATH` in `server/.env` to use another local
 file. The server applies additive migrations on startup; do not run SQL reset
 scripts against a database containing business data.

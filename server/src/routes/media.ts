@@ -61,7 +61,9 @@ function getCloudinaryConfig(context: MediaContext) {
   };
 }
 
-function missingCloudinarySettings(config: ReturnType<typeof getCloudinaryConfig>) {
+function missingCloudinarySettings(
+  config: ReturnType<typeof getCloudinaryConfig>,
+) {
   const missing: string[] = [];
   if (!config.cloudName) missing.push("CLOUDINARY_CLOUD_NAME");
   if (!config.apiKey) missing.push("CLOUDINARY_API_KEY");
@@ -97,7 +99,7 @@ export function buildCloudinaryFolder(
   const scope = normalizeResourceValue(resource);
   const suffix = resourceType === "image" ? "images" : "videos";
 
-  return `dropstack/${scope}/${suffix}`;
+  return `zelstack/${scope}/${suffix}`;
 }
 
 const media = new Hono<{ Bindings: CloudinaryBindings }>();

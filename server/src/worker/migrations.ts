@@ -82,9 +82,7 @@ const MIGRATIONS = [
 
       if (!columns.has("owner_customer_id")) {
         await database
-          .prepare(
-            "ALTER TABLE stores ADD COLUMN owner_customer_id TEXT",
-          )
+          .prepare("ALTER TABLE stores ADD COLUMN owner_customer_id TEXT")
           .run();
       }
 
@@ -111,7 +109,9 @@ const MIGRATIONS = [
       const info = await database
         .prepare("PRAGMA table_info(platform_customers)")
         .all<{ name: string }>();
-      const columns = new Set((info.results ?? []).map((column) => column.name));
+      const columns = new Set(
+        (info.results ?? []).map((column) => column.name),
+      );
 
       if (!columns.has("current_workspace_type")) {
         await database
@@ -198,8 +198,8 @@ const MIGRATIONS = [
        VALUES
         ('dropship_meo', 'Dropshipping / MEO', 'Build and operate physical-product stores, manage suppliers, orders, inventory and business performance.', 'active', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
         ('digital_products', 'Digital Products', 'Create and sell ebooks, PDFs, templates, courses and downloadable products.', 'active', 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-        ('affiliate_marketing', 'Affiliate Marketing', 'Promote eligible Dropstack products and track referral sales and commissions.', 'active', 1, 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-        ('freelance_hub', 'Freelance Hub', 'Offer professional services and work with businesses on Dropstack.', 'coming_soon', 0, 4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+        ('affiliate_marketing', 'Affiliate Marketing', 'Promote eligible Zelstack products and track referral sales and commissions.', 'active', 1, 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+        ('freelance_hub', 'Freelance Hub', 'Offer professional services and work with businesses on Zelstack.', 'coming_soon', 0, 4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
       `INSERT OR IGNORE INTO workspace_plan_catalog
         (id, workspace_type, plan_code, display_name, price_ngn_minor, price_usd_minor, billing_interval, platform_fee_bps, entitlements_json, is_active, sort_order, created_at, updated_at)
        VALUES
@@ -214,13 +214,13 @@ const MIGRATIONS = [
         ('plan_dropship_legacy', 'dropship_meo', 'legacy', 'Existing merchant plan', NULL, NULL, 'monthly', 0,
           '{"legacy_entitlements":true,"use_platform_customer_plan":true,"do_not_auto_downgrade":true}', 0, 99, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
         ('plan_digital_free', 'digital_products', 'free', 'Digital Free', 0, 0, 'monthly', 500,
-          '{"can_publish_store":true,"max_live_products":6,"max_file_bytes":26214400,"max_live_stores":1,"max_staff_members":0,"max_affiliates_per_store":0,"custom_domain":false,"dropstack_branding":true,"download_delivery":true,"read_only_delivery":false,"secure_expiring_downloads":false,"order_bumps":false,"course_modules":false,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+          '{"can_publish_store":true,"max_live_products":6,"max_file_bytes":26214400,"max_live_stores":1,"max_staff_members":0,"max_affiliates_per_store":0,"custom_domain":false,"zelstack_branding":true,"download_delivery":true,"read_only_delivery":false,"secure_expiring_downloads":false,"order_bumps":false,"course_modules":false,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
         ('plan_digital_lite', 'digital_products', 'creator_lite', 'Creator Lite', 650000, 999, 'monthly', 250,
-          '{"can_publish_store":true,"max_live_products":15,"max_file_bytes":262144000,"max_live_stores":1,"max_staff_members":0,"max_affiliates_per_store":3,"custom_domain":true,"dropstack_branding":false,"download_delivery":true,"read_only_delivery":true,"secure_expiring_downloads":true,"order_bumps":true,"course_modules":false,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+          '{"can_publish_store":true,"max_live_products":15,"max_file_bytes":262144000,"max_live_stores":1,"max_staff_members":0,"max_affiliates_per_store":3,"custom_domain":true,"zelstack_branding":false,"download_delivery":true,"read_only_delivery":true,"secure_expiring_downloads":true,"order_bumps":true,"course_modules":false,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
         ('plan_digital_pro', 'digital_products', 'creator_pro', 'Creator Pro', 1500000, 1999, 'monthly', 150,
-          '{"can_publish_store":true,"max_live_products":-1,"max_file_bytes":786432000,"max_live_stores":1,"max_staff_members":1,"max_affiliates_per_store":-1,"custom_domain":true,"dropstack_branding":false,"download_delivery":true,"read_only_delivery":true,"secure_expiring_downloads":true,"order_bumps":true,"course_modules":true,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+          '{"can_publish_store":true,"max_live_products":-1,"max_file_bytes":786432000,"max_live_stores":1,"max_staff_members":1,"max_affiliates_per_store":-1,"custom_domain":true,"zelstack_branding":false,"download_delivery":true,"read_only_delivery":true,"secure_expiring_downloads":true,"order_bumps":true,"course_modules":true,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
         ('plan_digital_scale', 'digital_products', 'creator_scale', 'Creator Scale', 3500000, 4999, 'monthly', 100,
-          '{"can_publish_store":true,"max_live_products":-1,"max_file_bytes":2147483648,"max_live_stores":3,"max_staff_members":-1,"max_affiliates_per_store":-1,"custom_domain":true,"dropstack_branding":false,"download_delivery":true,"read_only_delivery":true,"secure_expiring_downloads":true,"order_bumps":true,"course_modules":true,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+          '{"can_publish_store":true,"max_live_products":-1,"max_file_bytes":2147483648,"max_live_stores":3,"max_staff_members":-1,"max_affiliates_per_store":-1,"custom_domain":true,"zelstack_branding":false,"download_delivery":true,"read_only_delivery":true,"secure_expiring_downloads":true,"order_bumps":true,"course_modules":true,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}', 1, 4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
         ('plan_affiliate_free', 'affiliate_marketing', 'free', 'Affiliate Free', 0, 0, 'monthly', 0,
           '{"can_promote_eligible_products":true,"referral_links":true,"click_tracking":true,"conversion_tracking":true,"commission_dashboard":true,"payout_requests":true,"monthly_subscription_required":false}', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
       // Existing merchants retain their legacy plan untouched. Their new workspace
@@ -248,7 +248,7 @@ const MIGRATIONS = [
        SET current_workspace_type = 'dropship_meo'
        WHERE current_workspace_type IS NULL OR TRIM(current_workspace_type) = ''`,
     ],
-  }
+  },
 ];
 
 export async function ensureD1Schema(database: D1Database): Promise<void> {

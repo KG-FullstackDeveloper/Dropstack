@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const databasePath = process.env.DATABASE_PATH
   ? path.resolve(process.env.DATABASE_PATH)
-  : fileURLToPath(new URL("../dropstack.db", import.meta.url));
+  : fileURLToPath(new URL("../zelstack.db", import.meta.url));
 const backupDirectory = process.env.BACKUP_DIRECTORY
   ? path.resolve(process.env.BACKUP_DIRECTORY)
   : fileURLToPath(new URL("../backups/", import.meta.url));
@@ -15,7 +15,7 @@ await access(databasePath, constants.R_OK);
 await mkdir(backupDirectory, { recursive: true });
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-const backupPath = path.join(backupDirectory, `dropstack-${timestamp}.db`);
+const backupPath = path.join(backupDirectory, `zelstack-${timestamp}.db`);
 const requestedRetention = Number(process.env.BACKUP_KEEP || 7);
 const retentionCount = Number.isInteger(requestedRetention)
   ? Math.max(1, requestedRetention)
@@ -28,7 +28,7 @@ const database = new Database(databasePath, {
 try {
   await database.backup(backupPath);
   const oldBackups = (await readdir(backupDirectory))
-    .filter((name) => name.startsWith("dropstack-") && name.endsWith(".db"))
+    .filter((name) => name.startsWith("zelstack-") && name.endsWith(".db"))
     .sort()
     .slice(0, -retentionCount);
 

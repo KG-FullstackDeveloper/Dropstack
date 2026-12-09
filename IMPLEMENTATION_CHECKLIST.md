@@ -1,4 +1,4 @@
-# Dropstack Global implementation checklist
+# Zelstack Global implementation checklist
 
 Status is based on repository inspection and executable checks, not visual appearance.
 

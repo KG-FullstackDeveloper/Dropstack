@@ -28,7 +28,7 @@ app.use(
       const allowedOrigin = c.env.CLIENT_URL;
       return origin && allowedOrigin && origin === allowedOrigin
         ? origin
-        : allowedOrigin || "https://dropstack-global.pages.dev";
+        : allowedOrigin || "https://zelstack-global.pages.dev";
     },
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type", "Authorization"],
@@ -39,7 +39,7 @@ app.use(
 app.get("/", (c) =>
   c.json({
     success: true,
-    message: "Dropstack Cloudflare Worker API is running.",
+    message: "Zelstack Cloudflare Worker API is running.",
     platform: "MEO Store",
     runtime: "cloudflare-workers",
   }),

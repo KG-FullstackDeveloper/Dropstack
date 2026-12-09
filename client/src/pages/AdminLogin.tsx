@@ -287,7 +287,7 @@ export default function AdminLogin() {
             </div>
             <div>
               <div className="text-sm font-black tracking-[0.22em]">
-                DROPSTACK
+                Zelstack
               </div>
               <div className="mt-0.5 text-[9px] font-semibold tracking-[0.28em] text-slate-500">
                 GLOBAL ECOMMERCE
@@ -746,7 +746,7 @@ export default function AdminLogin() {
                 <div className="my-7 flex items-center gap-3">
                   <div className="h-px flex-1 bg-white/[0.08]" />
                   <span className="text-[9px] font-semibold uppercase tracking-[0.22em] text-slate-600">
-                    Dropstack protected access
+                    Zelstack protected access
                   </span>
                   <div className="h-px flex-1 bg-white/[0.08]" />
                 </div>
@@ -794,7 +794,7 @@ export default function AdminLogin() {
             ))}
           </div>
           <p className="mt-6 text-center text-[9px] font-semibold uppercase tracking-[0.3em] text-slate-600">
-            Dropstack Global Ecommerce · Your business, under your control
+            Zelstack Global Ecommerce · Your business, under your control
           </p>
         </footer>
       </div>

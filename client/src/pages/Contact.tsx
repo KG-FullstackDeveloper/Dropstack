@@ -68,7 +68,7 @@ export default function Contact() {
         <section className="bg-slate-900 px-6 py-20 text-white">
           <div className="mx-auto max-w-6xl">
             <p className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-300">
-              Dropstack Global Ecommerce · Support
+              Zelstack Global Ecommerce · Support
             </p>
             <h1 className="mt-3 text-4xl font-bold sm:text-5xl">
               How can we help?

@@ -20,7 +20,7 @@ $entry = @'
   },
 '@
 $updated = $content.Insert($match.Index + $match.Length, "`r`n" + $entry.TrimEnd("`r", "`n"))
-$backupDir = Join-Path $projectRoot ('dropstack-backup-settings-build-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+$backupDir = Join-Path $projectRoot ('zelstack-backup-settings-build-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $backupDir | Out-Null
 Copy-Item -LiteralPath $target -Destination (Join-Path $backupDir 'AdvancedSettings.tsx')
 [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))

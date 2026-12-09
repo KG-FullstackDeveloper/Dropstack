@@ -1,4 +1,4 @@
-Dropstack backend type-check fix
+Zelstack backend type-check fix
 
 Replace this file in your project:
 server/src/worker/stores-service.ts
