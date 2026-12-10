@@ -409,6 +409,9 @@ stores.get("/public/:slug", (c) => {
       success: true,
       data: {
         ...serializeStore(row),
+        // Storefronts advertise free shipping and must not expose the
+        // merchant's internal shipping configuration.
+        shippingFee: 0,
         name: config?.name || row.name,
         description: config?.description || "",
         logo_url: config?.logo_url || null,

@@ -17,6 +17,7 @@ import { createCheckout, getCheckoutShipping } from "../services/api";
 import { getCartItemUnitPrice } from "../utils/cart";
 import { convertCurrency, formatCurrency } from "../utils/currency";
 import { getDeliveryTime } from "../utils/shipping";
+import { API_URL } from "../config/api";
 
 interface CheckoutCustomer {
   name: string;
@@ -215,10 +216,7 @@ export default function Checkout({
     setCheckingDiscount(true);
     setDiscountMessage("");
     try {
-      const apiBase = (import.meta.env.VITE_API_URL || "http://localhost:4000")
-        .replace(/\/+$/, "")
-        .replace(/\/api$/i, "");
-      const response = await fetch(`${apiBase}/api/discounts/validate`, {
+      const response = await fetch(`${API_URL}/discounts/validate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

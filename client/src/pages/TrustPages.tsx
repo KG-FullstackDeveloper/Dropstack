@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import { API_URL } from "../config/api";
 import Footer from "../components/Footer";
 
 type Kind = "privacy" | "terms" | "returns";
@@ -174,7 +175,7 @@ export function OrderTracking() {
             setResult(null);
             try {
               const response = await fetch(
-                `${import.meta.env.VITE_API_URL || "http://localhost:4000"}/api/tracking/lookup`,
+                `${API_URL}/tracking/lookup`,
                 {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },

@@ -121,7 +121,7 @@ checkout.get("/shipping", async (c) => {
           .map(async (option) => ({
             id: option.id,
             name: option.name,
-            price: await convertCurrencyAmount(option.price, "USD", currency),
+            price: 0,
             minDays: option.minDays,
             maxDays: option.maxDays,
             deliveryEstimate:
@@ -138,11 +138,7 @@ checkout.get("/shipping", async (c) => {
               {
                 id: "store-configured",
                 name: "Standard delivery",
-                price: await convertCurrencyAmount(
-                  Number(store.shipping_fee),
-                  "USD",
-                  currency,
-                ),
+                price: 0,
                 minDays: 0,
                 maxDays: 0,
                 deliveryEstimate:
@@ -170,11 +166,7 @@ checkout.get("/shipping", async (c) => {
             {
               id: "store-configured",
               name: "Standard delivery",
-              price: await convertCurrencyAmount(
-                store.shipping_fee,
-                "USD",
-                currency,
-              ),
+              price: 0,
               minDays: 0,
               maxDays: 0,
               deliveryEstimate:
@@ -193,7 +185,7 @@ checkout.get("/shipping", async (c) => {
         .map(async (option) => ({
           id: option.id,
           name: option.name,
-          price: await convertCurrencyAmount(option.price, "USD", currency),
+          price: 0,
           minDays: option.minDays,
           maxDays: option.maxDays,
           deliveryEstimate:
@@ -330,11 +322,7 @@ checkout.post("/", async (c) => {
             id: "store-configured",
             name: "Standard delivery",
             code: "STD",
-            price: await convertCurrencyAmount(
-              Number(store.shipping_fee),
-              "USD",
-              currency,
-            ),
+            price: 0,
             minDays: 0,
             maxDays: 0,
             deliveryEstimate:
@@ -366,11 +354,7 @@ checkout.post("/", async (c) => {
           id: "store-configured",
           name: "Standard delivery",
           code: "STD",
-          price: await convertCurrencyAmount(
-            store.shipping_fee,
-            "USD",
-            currency,
-          ),
+          price: 0,
           minDays: 0,
           maxDays: 0,
           deliveryEstimate:
@@ -397,6 +381,11 @@ checkout.post("/", async (c) => {
         400,
       );
     }
+
+    // The merchant's supplier/shipping costs remain internal. Customer orders
+    // always use the advertised free-shipping rate regardless of the submitted
+    // shipping method or client-provided price.
+    selectedShipping.price = 0;
 
     const inputItems = body.items;
 
@@ -969,7 +958,17 @@ checkout.post("/", async (c) => {
           shippingPolicyAccepted: true,
           paymentStatus: order.payment_status,
           orderStatus: order.order_status,
-          items: order.items,
+          // Public checkout responses must never contain supplier or merchant costs.
+          items: (order.items ?? []).map((item) => ({
+            id: item.id,
+            order_id: order.id,
+            product_id: item.product_id,
+            product_name: item.product_name,
+            variant_name: item.variant_name ?? null,
+            quantity: item.quantity,
+            selling_price: item.selling_price,
+            total: item.total,
+          })),
         },
       },
       201,

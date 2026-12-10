@@ -6,10 +6,7 @@ import type {
   ConfirmOrderResponse,
 } from "../types/order";
 import type { StoreConfig } from "../types/store";
-
-const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:4000")
-  .replace(/\/+$/, "")
-  .replace(/\/api$/i, "");
+import { API_URL } from "../config/api";
 
 export interface PublicStore {
   id: string;
@@ -55,20 +52,20 @@ function adminHeaders(): HeadersInit {
 
 function storeConfigEndpoint(): string {
   return localStorage.getItem("merchant_token")
-    ? `${API_URL}/api/store/mine`
-    : `${API_URL}/api/store`;
+    ? `${API_URL}/store/mine`
+    : `${API_URL}/store`;
 }
 
 /** Retrieve global products for platform-level features. */
 export async function getProducts(): Promise<Product[]> {
-  const response = await fetch(`${API_URL}/api/products`);
+  const response = await fetch(`${API_URL}/products`);
 
   return handleResponse<Product[]>(response);
 }
 
 export async function getProduct(id: string): Promise<Product> {
   const response = await fetch(
-    `${API_URL}/api/products/${encodeURIComponent(id)}`,
+    `${API_URL}/products/${encodeURIComponent(id)}`,
   );
 
   return handleResponse<Product>(response);
@@ -76,7 +73,7 @@ export async function getProduct(id: string): Promise<Product> {
 
 export async function getProductBySlug(slug: string): Promise<Product> {
   const response = await fetch(
-    `${API_URL}/api/products/slug/${encodeURIComponent(slug)}`,
+    `${API_URL}/products/slug/${encodeURIComponent(slug)}`,
   );
 
   return handleResponse<Product>(response);
@@ -85,7 +82,7 @@ export async function getProductBySlug(slug: string): Promise<Product> {
 /** Retrieve public information for one store. */
 export async function getPublicStore(slug: string): Promise<PublicStore> {
   const response = await fetch(
-    `${API_URL}/api/stores/public/${encodeURIComponent(slug)}`,
+    `${API_URL}/stores/public/${encodeURIComponent(slug)}`,
   );
 
   return handleResponse<PublicStore>(response);
@@ -94,7 +91,7 @@ export async function getPublicStore(slug: string): Promise<PublicStore> {
 /** Retrieve products assigned to the requested store. */
 export async function getStoreProducts(slug: string): Promise<Product[]> {
   const response = await fetch(
-    `${API_URL}/api/stores/public/${encodeURIComponent(slug)}/products`,
+    `${API_URL}/stores/public/${encodeURIComponent(slug)}/products`,
   );
 
   return handleResponse<Product[]>(response);
@@ -104,7 +101,7 @@ export async function getStoreProducts(slug: string): Promise<Product[]> {
 export async function createCheckout(
   data: CheckoutData,
 ): Promise<CheckoutResponse> {
-  const response = await fetch(`${API_URL}/api/checkout`, {
+  const response = await fetch(`${API_URL}/checkout`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -127,7 +124,7 @@ export async function getCheckoutShipping(
     country,
     currency,
   });
-  const response = await fetch(`${API_URL}/api/checkout/shipping?${params}`);
+  const response = await fetch(`${API_URL}/checkout/shipping?${params}`);
 
   return handleResponse<CheckoutShippingResponse>(response);
 }
@@ -142,7 +139,7 @@ export async function confirmOrder(
   orderId: string,
   confirmationToken: string,
 ): Promise<ConfirmOrderResponse> {
-  const response = await fetch(`${API_URL}/api/order-confirmation`, {
+  const response = await fetch(`${API_URL}/order-confirmation`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

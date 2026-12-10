@@ -102,11 +102,7 @@ mediaService.post("/signature", async (c) => {
   const scope = normalizeResourceValue(
     body.resource ?? body.scope ?? "products",
   );
-  const isCustomer =
-    String(c.get("adminRole") || "").toLowerCase() === "customer";
-  const folder = isCustomer
-    ? `zelstack/customers/${String(c.get("customerId"))}/${scope}/${resourceType === "image" ? "images" : "videos"}`
-    : buildCloudinaryFolder(scope, resourceType);
+  const folder = buildCloudinaryFolder(scope, resourceType);
   const publicId = normalizePublicId(body.publicId);
   const timestamp = Math.floor(Date.now() / 1000);
   const payloadParts = [`folder=${folder}`];
@@ -165,20 +161,6 @@ mediaService.post("/delete", async (c) => {
       ? body.resourceType
       : null;
   const publicId = normalizePublicId(body.publicId);
-  const isCustomer =
-    String(c.get("adminRole") || "").toLowerCase() === "customer";
-  const customerPrefix = `zelstack/customers/${String(c.get("customerId"))}/`;
-
-  if (isCustomer && !publicId.startsWith(customerPrefix)) {
-    return c.json(
-      {
-        success: false,
-        error: "You cannot delete media outside your account.",
-      },
-      403,
-    );
-  }
-
   if (!resourceType || !publicId) {
     return c.json(
       {

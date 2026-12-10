@@ -220,8 +220,10 @@ test("product creation rejects raw data URL uploads and requires Cloudinary medi
   const token = jwt.default.sign(
     {
       id: "admin-test",
+      sub: "admin-test",
       email: "test@example.invalid",
       name: "Test Admin",
+      role: "store_owner",
     },
     process.env.JWT_SECRET!,
   );
@@ -250,8 +252,10 @@ test("cloudinary upload signature encodes the correct scoped folder", async () =
   const token = jwt.default.sign(
     {
       id: "admin-test",
+      sub: "admin-test",
       email: "test@example.invalid",
       name: "Test Admin",
+      role: "store_owner",
     },
     process.env.JWT_SECRET!,
   );
@@ -301,8 +305,10 @@ test("admin can save the existing payment review order status", async () => {
   const token = jwt.default.sign(
     {
       id: "admin-test",
+      sub: "admin-test",
       email: "test@example.invalid",
       name: "Test Admin",
+      role: "store_owner",
     },
     process.env.JWT_SECRET!,
   );
@@ -327,8 +333,10 @@ test("admin cannot move an unpaid order into fulfillment", async () => {
   const token = jwt.default.sign(
     {
       id: "admin-test",
+      sub: "admin-test",
       email: "test@example.invalid",
       name: "Test Admin",
+      role: "store_owner",
     },
     process.env.JWT_SECRET!,
   );
@@ -351,8 +359,10 @@ test("supplier-ordered status requires supplier details", async () => {
   const token = jwt.default.sign(
     {
       id: "admin-test",
+      sub: "admin-test",
       email: "test@example.invalid",
       name: "Test Admin",
+      role: "store_owner",
     },
     process.env.JWT_SECRET!,
   );
@@ -375,8 +385,10 @@ test("inventory history loads for the requested product", async () => {
   const token = jwt.default.sign(
     {
       id: "admin-test",
+      sub: "admin-test",
       email: "test@example.invalid",
       name: "Test Admin",
+      role: "store_owner",
     },
     process.env.JWT_SECRET!,
   );
@@ -405,8 +417,10 @@ test("Cloudinary signatures require admin auth and never reveal the secret", asy
   const token = jwt.default.sign(
     {
       id: "admin-test",
+      sub: "admin-test",
       email: "test@example.invalid",
       name: "Test Admin",
+      role: "store_owner",
     },
     process.env.JWT_SECRET!,
   );
@@ -445,7 +459,7 @@ test("visitor currency conversion uses cached daily rates", () => {
   assert.equal(convertCurrency(75, "GBP", "NGN"), 130000);
 });
 
-test("checkout converts product, cost, and shipping amounts to visitor currency", async () => {
+test("checkout converts product and internal costs while customer shipping stays free", async () => {
   const productId = "test-checkout-fx-product";
   db.prepare(
     `
@@ -507,7 +521,7 @@ test("checkout converts product, cost, and shipping amounts to visitor currency"
     assert.equal(
       shippingBody.data?.options.find((option) => option.id === "standard")
         ?.price,
-      19500,
+      0,
     );
 
     const response = await checkout.request("http://localhost/", {
@@ -534,9 +548,6 @@ test("checkout converts product, cost, and shipping amounts to visitor currency"
         shippingFee: number;
         items: Array<{
           selling_price: number;
-          supplier_cost: number;
-          shipping_cost: number;
-          other_cost: number;
           total: number;
         }>;
       };
@@ -544,13 +555,17 @@ test("checkout converts product, cost, and shipping amounts to visitor currency"
 
     assert.equal(response.status, 201);
     assert.equal(body.data?.subtotal, 65000);
-    assert.equal(body.data?.shippingFee, 19500);
-    assert.equal(body.data?.total, 84500);
+    assert.equal(body.data?.shippingFee, 0);
+    assert.equal(body.data?.total, 65000);
     assert.equal(body.data?.items[0]?.selling_price, 32500);
-    assert.equal(body.data?.items[0]?.supplier_cost, 10400);
-    assert.equal(body.data?.items[0]?.shipping_cost, 2600);
-    assert.equal(body.data?.items[0]?.other_cost, 1300);
+    assert.equal("supplier_cost" in (body.data?.items[0] ?? {}), false);
+    assert.equal("shipping_cost" in (body.data?.items[0] ?? {}), false);
+    assert.equal("other_cost" in (body.data?.items[0] ?? {}), false);
     assert.equal(body.data?.items[0]?.total, 65000);
+    const privateCosts = db.prepare(
+      "SELECT supplier_cost, shipping_cost, other_cost FROM order_items WHERE order_id = ?",
+    ).get(body.data?.orderId) as { supplier_cost: number; shipping_cost: number; other_cost: number };
+    assert.deepEqual(privateCosts, { supplier_cost: 10400, shipping_cost: 2600, other_cost: 1300 });
     assert.equal(
       (
         db
@@ -587,7 +602,7 @@ test("checkout converts product, cost, and shipping amounts to visitor currency"
 
     assert.equal(overrideResponse.status, 201);
     assert.equal(overrideBody.data?.subtotal, 104000);
-    assert.equal(overrideBody.data?.total, 123500);
+    assert.equal(overrideBody.data?.total, 104000);
 
     db.prepare(
       "UPDATE stores SET shipping_fee = 7, delivery_estimate = ? WHERE id = 'default'",
@@ -610,8 +625,19 @@ test("checkout converts product, cost, and shipping amounts to visitor currency"
 
     assert.equal(configuredShippingResponse.status, 200);
     assert.equal(configuredOption?.id, "store-configured");
-    assert.equal(configuredOption?.price, 9100);
+    assert.equal(configuredOption?.price, 0);
     assert.equal(configuredOption?.deliveryEstimate, "7-12 business days");
+
+    db.prepare("UPDATE stores SET status = 'Active' WHERE id = 'default'").run();
+    const storeSlug = (db.prepare("SELECT slug FROM stores WHERE id = 'default'").get() as { slug: string }).slug;
+    const publicStoreResponse = await stores.request(
+      `http://localhost/public/${encodeURIComponent(storeSlug)}`,
+    );
+    const publicStoreBody = (await publicStoreResponse.json()) as {
+      data?: { shippingFee: number };
+    };
+    assert.equal(publicStoreResponse.status, 200);
+    assert.equal(publicStoreBody.data?.shippingFee, 0);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -621,6 +647,7 @@ test("admin router does not expose global data reset", async () => {
   const token = jwt.default.sign(
     {
       id: "merchant-test",
+      sub: "merchant-test",
       email: "merchant@example.invalid",
       name: "Test Merchant",
       role: "store_owner",

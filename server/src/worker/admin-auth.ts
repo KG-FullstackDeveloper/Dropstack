@@ -67,7 +67,6 @@ export async function loginAdmin(c: Context<WorkerEnvironment>) {
     const token = await createWorkerToken(
       {
         sub: admin.id,
-        id: admin.id,
         email: admin.email,
         name: admin.name ?? admin.email.split("@")[0],
         role: "store_owner",
@@ -159,43 +158,28 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
     }
 
     const linkedCustomer = await c.env.DB.prepare(
-      `SELECT id, password_hash, status
+      `SELECT id
        FROM platform_customers
        WHERE LOWER(email) = ?
        LIMIT 1`,
     )
       .bind(email)
-      .first<{ id: string; password_hash: string | null; status: string }>();
+      .first<{ id: string }>();
 
-    if (
-      linkedCustomer &&
-      (!linkedCustomer.password_hash ||
-        !(await bcrypt.compare(password, linkedCustomer.password_hash)))
-    ) {
+    if (linkedCustomer) {
       return c.json(
         {
           success: false,
           error:
-            "An account with this email already exists. Sign in with that account first.",
+            "An account with this email already exists.",
         },
         409,
       );
     }
 
-    if (
-      linkedCustomer &&
-      String(linkedCustomer.status || "").trim().toLowerCase() !== "active"
-    ) {
-      return c.json(
-        { success: false, error: "This account is currently unavailable." },
-        403,
-      );
-    }
-
     const now = new Date().toISOString();
     const id = `admin_${globalThis.crypto.randomUUID()}`;
-    const customerId =
-      linkedCustomer?.id ?? `customer_${globalThis.crypto.randomUUID()}`;
+    const customerId = `customer_${globalThis.crypto.randomUUID()}`;
     const workspaceId = `workspace_${globalThis.crypto.randomUUID()}`;
     const passwordHash = await bcrypt.hash(password, 12);
 
@@ -254,15 +238,14 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
       statements.push(
         c.env.DB.prepare(
           `INSERT INTO platform_customers (
-            id, name, email, company, password_hash, plan, role, status,
+            id, name, email, company, plan, role, status,
             subscription_expires_at, store_limit, stores_used,
             current_workspace_type, created_at, updated_at
-          ) VALUES (?, ?, ?, NULL, ?, 'starter', 'customer', 'active', NULL, 1, 0, 'dropship_meo', ?, ?)`,
+          ) VALUES (?, ?, ?, NULL, 'starter', 'customer', 'active', NULL, 1, 0, 'dropship_meo', ?, ?)`,
         ).bind(
           customerId,
           name || email.split("@")[0],
           email,
-          passwordHash,
           now,
           now,
         ),
@@ -316,7 +299,6 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
     const token = await createWorkerToken(
       {
         sub: id,
-        id,
         email,
         name: name || email.split("@")[0],
         role: "store_owner",

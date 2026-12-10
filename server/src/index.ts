@@ -27,6 +27,7 @@ import tracking from "./routes/tracking";
 import media from "./routes/media";
 import discounts from "./routes/discounts";
 import workspaces from "./routes/workspaces";
+import { createCJRouter } from "./routes/cj";
 
 import { authMiddleware } from "./middleware/auth";
 import { rateLimit } from "./middleware/rateLimit";
@@ -151,6 +152,7 @@ app.route("/api/visitors", visitors);
 app.route("/api/market", market);
 app.route("/api/contact", contact);
 app.route("/api/tracking", tracking);
+app.route("/api/cj", createCJRouter(() => process.env.CJ_API_KEY, authMiddleware));
 
 /* --------------------------------------------------
    Protected admin APIs

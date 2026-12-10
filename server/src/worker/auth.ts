@@ -4,7 +4,6 @@ import type { WorkerEnvironment } from "./types";
 
 interface JwtPayload {
   sub?: string;
-  id?: string;
   email?: string;
   role?: string | null;
   name?: string | null;
@@ -148,7 +147,7 @@ export async function verifyWorkerToken(
     ) as JwtPayload;
 
     const now = Math.floor(Date.now() / 1000);
-    const accountId = payload.sub ?? payload.id;
+    const accountId = payload.sub;
 
     if (
       typeof accountId !== "string" ||
@@ -164,7 +163,6 @@ export async function verifyWorkerToken(
     return {
       ...payload,
       sub: accountId,
-      id: accountId,
       role:
         typeof payload.role === "string"
           ? payload.role.trim()
@@ -212,7 +210,7 @@ export const workerAuthMiddleware: MiddlewareHandler<
     );
   }
 
-  const adminId = payload.sub ?? payload.id;
+  const adminId = payload.sub;
   const role =
     typeof payload.role === "string" && payload.role.trim()
       ? payload.role.trim().toLowerCase()
@@ -232,151 +230,40 @@ export const workerAuthMiddleware: MiddlewareHandler<
     );
   }
 
-  c.set("adminId", adminId);
-  c.set("adminEmail", payload.email);
-  c.set("adminName", payload.name ?? payload.email.split("@")[0]);
+  // Tokens are long lived enough to outlast account changes. Recheck the
+  // merchant record so deleted, demoted, or email-changed accounts cannot keep
+  // using an old signed token.
+  const admin = await c.env.DB.prepare(
+    `SELECT id, email, name, role FROM admin_users WHERE id = ? LIMIT 1`,
+  )
+    .bind(adminId)
+    .first<{ id: string; email: string; name: string | null; role: string | null }>();
+
+  if (
+    !admin ||
+    String(admin.role || "").trim().toLowerCase() !== "store_owner" ||
+    admin.email.trim().toLowerCase() !== payload.email.trim().toLowerCase()
+  ) {
+    return c.json(
+      { success: false, error: "Merchant session is no longer valid. Please log in again." },
+      401,
+    );
+  }
+
+  c.set("adminId", admin.id);
+  c.set("adminEmail", admin.email);
+  c.set("adminName", admin.name ?? payload.name ?? admin.email.split("@")[0]);
   c.set("adminRole", role);
-  await setMerchantCustomerId(c, payload.email);
-
-  await next();
-};
-
-// Customer authentication.
-// Only signed customer tokens can access customer endpoints.
-export const customerAuthMiddleware: MiddlewareHandler<
-  WorkerEnvironment
-> = async (c, next) => {
-  const authorization = c.req.header("Authorization") ?? "";
-  const match = authorization.match(/^Bearer\s+(\S+)$/i);
-
-  if (!match) {
+  await setMerchantCustomerId(c, admin.email);
+  if (!c.get("customerId")) {
     return c.json(
-      { success: false, error: "Authentication required." },
-      401,
-    );
-  }
-
-  const secret = c.env.JWT_SECRET;
-
-  if (!secret || secret.length < 32) {
-    return c.json(
-      { success: false, error: "Authentication is not configured." },
-      503,
-    );
-  }
-
-  const payload = await verifyWorkerToken(match[1], secret);
-
-  if (!payload) {
-    return c.json(
-      { success: false, error: "Invalid or expired session." },
-      401,
-    );
-  }
-
-  const customerId = payload.sub ?? payload.id;
-  const role =
-    typeof payload.role === "string"
-      ? payload.role.trim().toLowerCase()
-      : "";
-
-  if (!customerId || !payload.email) {
-    return c.json(
-      { success: false, error: "Invalid session." },
-      401,
-    );
-  }
-
-  if (role !== "customer") {
-    return c.json(
-      { success: false, error: "Customer access required." },
+      { success: false, error: "Merchant workspace is not linked to this account." },
       403,
     );
   }
 
-  c.set("adminId", customerId);
-  c.set("adminEmail", payload.email);
-  c.set("adminName", payload.name ?? payload.email.split("@")[0]);
-  c.set("adminRole", "customer");
-  c.set("customerId", customerId);
-  c.set("customerRole", "customer");
-
-  await next();
-}
-
-export function getAuthenticatedAdmin(
-  c: Context<WorkerEnvironment>,
-) {
-  return {
-    id: c.get("adminId"),
-    email: c.get("adminEmail"),
-  };
-}
-
-/**
- * Authenticates a customer or merchant account.
- * Services using this middleware MUST branch on adminRole and scope every
- * customer query to customerId. It never upgrades a customer token to admin.
- */
-export const accountAuthMiddleware: MiddlewareHandler<
-  WorkerEnvironment
-> = async (c, next) => {
-  const authorization = c.req.header("Authorization") ?? "";
-  const match = authorization.match(/^Bearer\s+(\S+)$/i);
-
-  if (!match) {
-    return c.json(
-      { success: false, error: "Authentication required." },
-      401,
-    );
-  }
-
-  const secret = c.env.JWT_SECRET;
-
-  if (!secret || secret.length < 32) {
-    return c.json(
-      { success: false, error: "Authentication is not configured." },
-      503,
-    );
-  }
-
-  const payload = await verifyWorkerToken(match[1], secret);
-
-  if (!payload) {
-    return c.json(
-      {
-        success: false,
-        error: "Your session has expired. Please log in again.",
-      },
-      401,
-    );
-  }
-
-  const id = payload.sub ?? payload.id;
-  const role = String(payload.role ?? "").trim().toLowerCase();
-
-  if (
-    !id ||
-    !payload.email ||
-    !["customer", "store_owner"].includes(role)
-  ) {
-    return c.json(
-      { success: false, error: "Invalid session." },
-      401,
-    );
-  }
-
-  c.set("adminId", id);
-  c.set("adminEmail", payload.email);
-  c.set("adminName", payload.name ?? payload.email.split("@")[0]);
-  c.set("adminRole", role);
-
-  if (role === "customer") {
-    c.set("customerId", id);
-    c.set("customerRole", "customer");
-  } else {
-    await setMerchantCustomerId(c, payload.email);
-  }
-
   await next();
 };
+
+// Dashboard APIs use the same merchant session and identity check as /auth/me.
+export const accountAuthMiddleware = workerAuthMiddleware;

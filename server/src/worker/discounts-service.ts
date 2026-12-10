@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import type { WorkerEnvironment } from "./types";
 import { workerAuthMiddleware } from "./auth";
 import { parseJson } from "./db";
+import { evaluateDiscount } from "./discount-calculator";
 
 const discountsService = new Hono<WorkerEnvironment>();
 
@@ -446,119 +447,37 @@ discountsService.post("/validate", async (c) => {
       );
     }
 
-    const row = await c.env.DB.prepare(
-      "SELECT * FROM store_discounts WHERE store_id = ? AND code = ? AND active = 1",
-    )
-      .bind(storeId, code)
-      .first<DiscountRow>();
-    if (!row) {
-      return c.json(
-        { success: false, error: "This discount code is invalid or inactive." },
-        404,
-      );
-    }
-
-    const now = Date.now();
-    if (row.starts_at && now < Date.parse(row.starts_at)) {
-      return c.json(
-        { success: false, error: "This discount has not started yet." },
-        400,
-      );
-    }
-    if (row.ends_at && now > Date.parse(row.ends_at)) {
-      return c.json(
-        { success: false, error: "This discount has expired." },
-        400,
-      );
-    }
-    if (row.usage_limit != null && row.usage_count >= row.usage_limit) {
-      return c.json(
-        { success: false, error: "This discount has reached its usage limit." },
-        400,
-      );
-    }
-    if (row.minimum_order_amount != null && subtotal < row.minimum_order_amount) {
-      return c.json(
-        {
-          success: false,
-          error: `Minimum order subtotal is ${row.minimum_order_amount}.`,
-        },
-        400,
-      );
-    }
-
-    const eligibleIds = parseJson<string[]>(row.product_ids, []);
-    const validItems = items.filter((item): item is Record<string, unknown> => {
-      return Boolean(item && typeof item === "object" && !Array.isArray(item));
+    const lines = items.flatMap((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+      const row = item as Record<string, unknown>;
+      const productId = String(row.productId || row.product_id || "").trim();
+      const quantity = Number(row.quantity);
+      const unitPrice = Number(row.unitPrice ?? 0);
+      return productId && Number.isSafeInteger(quantity) && quantity > 0 &&
+        Number.isFinite(unitPrice) && unitPrice >= 0
+        ? [{ productId, quantity, unitPrice }]
+        : [];
     });
-    const eligible = validItems.filter((item) => {
-      const quantity = Number(item.quantity);
-      return (
-        Number.isInteger(quantity) &&
-        quantity > 0 &&
-        (row.type === "order_amount" ||
-          eligibleIds.length === 0 ||
-          eligibleIds.includes(String(item.productId || item.product_id)))
-      );
+    const evaluation = await evaluateDiscount(c.env.DB, {
+      storeId,
+      code,
+      subtotal,
+      shipping,
+      customerEmail: typeof body.customerEmail === "string" ? body.customerEmail : undefined,
+      items: lines,
     });
-    const quantity = eligible.reduce(
-      (total, item) => total + Number(item.quantity),
-      0,
-    );
-    if (row.minimum_quantity != null && quantity < row.minimum_quantity) {
-      return c.json(
-        {
-          success: false,
-          error: `Add at least ${row.minimum_quantity} qualifying item(s).`,
-        },
-        400,
-      );
-    }
-
-    let discountAmount = 0;
-    let shippingDiscount = 0;
-    if (row.type === "free_shipping") {
-      shippingDiscount = shipping;
-    } else if (row.type === "order_amount") {
-      discountAmount = Math.min(subtotal, row.value);
-    } else if (row.type === "product_amount") {
-      const eligibleSubtotal = eligible.reduce((total, item) => {
-        const unitPrice = Number(item.unitPrice ?? 0);
-        const itemQuantity = Number(item.quantity);
-        return total + (Number.isFinite(unitPrice) ? unitPrice : 0) * itemQuantity;
-      }, 0);
-      discountAmount = Math.min(eligibleSubtotal, row.value);
-    } else {
-      const buy = Math.max(1, Number(row.buy_quantity || 1));
-      const get = Math.max(1, Number(row.get_quantity || 1));
-      const freeUnits = Math.floor(quantity / (buy + get)) * get;
-      const prices = eligible
-        .flatMap((item) => {
-          const unitPrice = Number(item.unitPrice ?? 0);
-          if (!Number.isFinite(unitPrice) || unitPrice < 0) return [];
-          return Array.from(
-            { length: Number(item.quantity) },
-            () => unitPrice,
-          );
-        })
-        .sort((left, right) => left - right);
-      discountAmount =
-        prices.slice(0, freeUnits).reduce((total, price) => total + price, 0) *
-        Math.min(
-          100,
-          Math.max(0, Number(row.get_discount_percent || 100)),
-        ) /
-          100;
+    if (!evaluation.ok) {
+      return c.json({ success: false, error: evaluation.error }, evaluation.status);
     }
 
     return c.json({
       success: true,
       data: {
-        id: row.id,
-        code: row.code,
-        type: row.type,
-        discountAmount: Math.max(0, discountAmount),
-        shippingDiscount: Math.max(0, shippingDiscount),
+        id: evaluation.row.id,
+        code: evaluation.row.code,
+        type: evaluation.row.type,
+        discountAmount: evaluation.discountAmount,
+        shippingDiscount: evaluation.shippingDiscount,
         message: "Discount is valid.",
       },
     });

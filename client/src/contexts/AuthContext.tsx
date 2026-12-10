@@ -6,31 +6,29 @@ import {
   useState,
   type ReactNode,
 } from "react";
-
 import {
   login as apiLogin,
   signup as apiSignup,
-  logout as apiLogout,
   getMe,
+  ApiError,
   type AdminUser,
 } from "../services/adminApi";
-
 import {
-  getCustomerSession,
-  type CustomerSession,
-} from "../services/customerApi";
+  clearMerchantSession,
+  isConfirmedInvalidMerchantSession,
+  MERCHANT_SESSION_INVALID_EVENT,
+  MERCHANT_TOKEN_KEY,
+} from "../services/merchantSession";
 
 function normalizeRole(role: string | null | undefined): string | null {
   if (typeof role !== "string") return null;
-
-  const normalized = role.trim().toLowerCase();
-  return normalized || null;
+  return role.trim().toLowerCase() || null;
 }
 
 interface AuthContextValue {
   admin: AdminUser | null;
-  customer: CustomerSession | null;
   loading: boolean;
+  sessionError: string | null;
   login: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
@@ -39,8 +37,8 @@ interface AuthContextValue {
 
 export const AuthContext = createContext<AuthContextValue>({
   admin: null,
-  customer: null,
   loading: true,
+  sessionError: null,
   login: async () => {},
   signup: async () => {},
   logout: () => {},
@@ -49,191 +47,161 @@ export const AuthContext = createContext<AuthContextValue>({
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [admin, setAdmin] = useState<AdminUser | null>(null);
-  const [customer, setCustomer] = useState<CustomerSession | null>(null);
   const [loading, setLoading] = useState(true);
-
-  // Prevent older authentication requests from overwriting newer sessions.
-  const sessionRequestId = useRef(0);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  // One generation covers restoration and account-switch requests. Only the
+  // newest operation may commit session state or storage.
+  const requestGeneration = useRef(0);
+  const verifiedSessionToken = useRef<string | null>(null);
 
   async function refreshSession() {
-    const requestId = ++sessionRequestId.current;
-
+    const generation = ++requestGeneration.current;
+    const token = localStorage.getItem(MERCHANT_TOKEN_KEY);
     setLoading(true);
+    setSessionError(null);
+
+    if (!token) {
+      verifiedSessionToken.current = null;
+      setAdmin(null);
+      setLoading(false);
+      return;
+    }
 
     try {
-      const merchantToken = localStorage.getItem("merchant_token");
-
-      // Merchant and shopper tokens are independent; never substitute one for
-      // the other when restoring a session.
-      if (merchantToken) {
-        try {
-          const restoredMerchant = await getMe();
-
-          // Ignore results from an outdated request or changed session.
-          if (requestId !== sessionRequestId.current) return;
-
-          if (localStorage.getItem("merchant_token") !== merchantToken) {
-            return;
-          }
-
-          setAdmin({
-            ...restoredMerchant,
-            role: normalizeRole(restoredMerchant.role),
-          });
-          setCustomer(null);
-          return;
-        } catch {
-          if (requestId !== sessionRequestId.current) return;
-
-          if (localStorage.getItem("merchant_token") === merchantToken) {
-            localStorage.removeItem("merchant_token");
-          }
-          setAdmin(null);
-        }
-      }
-
-      // Restore the normal customer account and its business workspaces.
-      const currentCustomerToken = localStorage.getItem("customer_token");
-
-      if (currentCustomerToken) {
-        try {
-          const restoredCustomer = await getCustomerSession();
-
-          if (requestId !== sessionRequestId.current) return;
-
-          // Make sure a newer login has not replaced this session.
-          if (localStorage.getItem("customer_token") !== currentCustomerToken) {
-            return;
-          }
-
-          setCustomer({
-            ...restoredCustomer,
-            role: "customer",
-          });
-
-          setAdmin(null);
-          return;
-        } catch {
-          if (requestId !== sessionRequestId.current) return;
-
-          if (localStorage.getItem("customer_token") === currentCustomerToken) {
-            localStorage.removeItem("customer_token");
-          }
-
-          setCustomer(null);
-        }
-      }
-
-      if (requestId === sessionRequestId.current) {
+      const restored = await getMe();
+      if (generation !== requestGeneration.current) return;
+      if (localStorage.getItem(MERCHANT_TOKEN_KEY) !== token) return;
+      if (normalizeRole(restored.role) !== "store_owner") {
+        verifiedSessionToken.current = null;
         setAdmin(null);
-        setCustomer(null);
+        setSessionError("This account does not have merchant access.");
+        return;
+      }
+      const verified = { ...restored, role: "store_owner" };
+      verifiedSessionToken.current = token;
+      setAdmin(verified);
+    } catch (error) {
+      if (generation !== requestGeneration.current) return;
+      if (localStorage.getItem(MERCHANT_TOKEN_KEY) !== token) return;
+
+      const status = error instanceof ApiError ? error.status : 0;
+      const message = error instanceof Error ? error.message : "";
+      if (isConfirmedInvalidMerchantSession(status, message)) {
+        clearMerchantSession(token);
+        verifiedSessionToken.current = null;
+        setAdmin(null);
+        setSessionError("Your merchant session expired. Please sign in again.");
+        return;
+      }
+
+      const transient =
+        !(error instanceof ApiError) ||
+        error.status >= 500 ||
+        error.status === 408 ||
+        error.status === 429;
+      if (transient) {
+        if (verifiedSessionToken.current !== token) {
+          verifiedSessionToken.current = null;
+          setAdmin(null);
+        }
+        setSessionError("We couldn't verify your merchant session. Your token is retained, but the dashboard stays locked until the Worker confirms it. Retry when the service is reachable.");
+      } else {
+        // Keep the token for non-auth permission errors, but don't grant a
+        // dashboard view until the Worker verifies the merchant identity.
+        verifiedSessionToken.current = null;
+        setAdmin(null);
+        setSessionError(message || "Your account could not be verified for merchant access.");
       }
     } finally {
-      // An older request must not change the loading state of a newer one.
-      if (requestId === sessionRequestId.current) {
-        setLoading(false);
-      }
+      if (generation === requestGeneration.current) setLoading(false);
     }
   }
 
   useEffect(() => {
     void refreshSession();
 
-    const handleCustomerAuthChange = () => {
-      void refreshSession();
+    const handleInvalidSession = (event: Event) => {
+      const detail = (event as CustomEvent<{ token?: string }>).detail;
+      const currentToken = localStorage.getItem(MERCHANT_TOKEN_KEY);
+      if (!currentToken || detail?.token !== currentToken) return;
+      requestGeneration.current++;
+      clearMerchantSession(currentToken);
+      verifiedSessionToken.current = null;
+      setAdmin(null);
+      setLoading(false);
+      setSessionError("Your merchant session expired. Please sign in again.");
     };
-    const handleMerchantAuthChange = () => {
-      void refreshSession();
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== MERCHANT_TOKEN_KEY) return;
+      requestGeneration.current++;
+      if (event.newValue) {
+        if (verifiedSessionToken.current !== event.newValue) {
+          verifiedSessionToken.current = null;
+          setAdmin(null);
+        }
+        void refreshSession();
+      } else {
+        clearMerchantSession();
+        verifiedSessionToken.current = null;
+        setAdmin(null);
+        setLoading(false);
+        setSessionError(null);
+      }
     };
-
-    window.addEventListener(
-      "meo:customer-auth-changed",
-      handleCustomerAuthChange,
-    );
-    window.addEventListener(
-      "meo:merchant-auth-changed",
-      handleMerchantAuthChange,
-    );
-
+    window.addEventListener(MERCHANT_SESSION_INVALID_EVENT, handleInvalidSession);
+    window.addEventListener("storage", handleStorage);
     return () => {
-      window.removeEventListener(
-        "meo:customer-auth-changed",
-        handleCustomerAuthChange,
-      );
-      window.removeEventListener(
-        "meo:merchant-auth-changed",
-        handleMerchantAuthChange,
-      );
-
-      // Invalidate pending requests when the provider unmounts.
-      sessionRequestId.current++;
+      window.removeEventListener(MERCHANT_SESSION_INVALID_EVENT, handleInvalidSession);
+      window.removeEventListener("storage", handleStorage);
+      requestGeneration.current++;
     };
   }, []);
 
-  async function login(email: string, password: string) {
-    // Invalidate any session restoration already in progress.
-    sessionRequestId.current++;
-
+  async function runAccountSwitch(
+    action: () => ReturnType<typeof apiLogin>,
+  ): Promise<void> {
+    const generation = ++requestGeneration.current;
+    clearMerchantSession();
+    verifiedSessionToken.current = null;
+    setAdmin(null);
+    setSessionError(null);
     setLoading(true);
-
     try {
-      // Switching active accounts must not reuse a shopper's credentials.
-      localStorage.removeItem("customer_token");
-
-      const result = await apiLogin(email, password);
-
-      setAdmin({
-        ...result.admin,
-        role: normalizeRole(result.admin.role),
-      });
-
-      setCustomer(null);
+      const result = await action();
+      if (generation !== requestGeneration.current) return;
+      if (!result.token || normalizeRole(result.admin?.role) !== "store_owner") {
+        throw new Error("The server did not return a valid merchant session.");
+      }
+      localStorage.setItem(MERCHANT_TOKEN_KEY, result.token);
+      verifiedSessionToken.current = result.token;
+      setAdmin({ ...result.admin, role: "store_owner" });
+    } catch (error) {
+      if (generation !== requestGeneration.current) return;
+      throw error;
     } finally {
-      setLoading(false);
+      if (generation === requestGeneration.current) setLoading(false);
     }
   }
 
-  async function signup(name: string, email: string, password: string) {
-    sessionRequestId.current++;
-    setLoading(true);
+  function login(email: string, password: string) {
+    return runAccountSwitch(() => apiLogin(email, password));
+  }
 
-    try {
-      localStorage.removeItem("customer_token");
-      const result = await apiSignup(name, email, password);
-      setAdmin({
-        ...result.admin,
-        role: normalizeRole(result.admin.role),
-      });
-      setCustomer(null);
-    } finally {
-      setLoading(false);
-    }
+  function signup(name: string, email: string, password: string) {
+    return runAccountSwitch(() => apiSignup(name, email, password));
   }
 
   function logout() {
-    // Prevent pending requests from restoring a logged-out session.
-    sessionRequestId.current++;
-
-    localStorage.removeItem("merchant_token");
-
+    requestGeneration.current++;
+    clearMerchantSession();
+    verifiedSessionToken.current = null;
     setAdmin(null);
+    setSessionError(null);
     setLoading(false);
-
-    void apiLogout().catch(() => {});
   }
 
   return (
-    <AuthContext.Provider
-      value={{
-        admin,
-        customer,
-        loading,
-        login,
-        signup,
-        logout,
-        refreshSession,
-      }}
-    >
+    <AuthContext.Provider value={{ admin, loading, sessionError, login, signup, logout, refreshSession }}>
       {children}
     </AuthContext.Provider>
   );

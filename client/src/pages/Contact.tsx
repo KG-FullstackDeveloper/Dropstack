@@ -3,10 +3,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-
-const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:4000")
-  .replace(/\/+$/, "")
-  .replace(/\/api$/i, "");
+import { API_URL } from "../config/api";
 
 type FormFields = {
   name: string;
@@ -33,7 +30,7 @@ export default function Contact() {
     setError("");
 
     try {
-      const response = await fetch(`${API_URL}/api/contact`, {
+      const response = await fetch(`${API_URL}/contact`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),

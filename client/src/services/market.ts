@@ -1,9 +1,6 @@
 import type { MarketInfo, MarketCode } from "../types/market";
 import { hasFreshCurrencyRates, updateCurrencyRates } from "../utils/currency";
-
-const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:4000")
-  .replace(/\/+$/, "")
-  .replace(/\/api$/i, "");
+import { API_URL } from "../config/api";
 
 const STORAGE_KEY = "custom_ecommerce_market";
 
@@ -148,7 +145,7 @@ export async function detectMarket(): Promise<MarketInfo> {
   }
 
   try {
-    const response = await fetch(`${API_URL}/api/market`);
+    const response = await fetch(`${API_URL}/market`);
 
     if (!response.ok) {
       throw new Error(`Market request failed with status ${response.status}`);

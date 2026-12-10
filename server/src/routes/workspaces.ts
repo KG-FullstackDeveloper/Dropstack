@@ -8,7 +8,11 @@ const workspaces = new Hono();
 const validTypes = new Set(["dropship_meo", "digital_products", "affiliate_marketing", "freelance_hub"]);
 
 function customerId(c: any): string | null {
-  return String(c.get("customerId") || "").trim() || null;
+  const email = String(c.get("adminEmail") || "").trim().toLowerCase();
+  if (!email) return null;
+  const row = db.prepare("SELECT id FROM platform_customers WHERE LOWER(email) = ? LIMIT 1")
+    .get(email) as { id: string } | undefined;
+  return row?.id || null;
 }
 
 function parseJson(value: unknown) {

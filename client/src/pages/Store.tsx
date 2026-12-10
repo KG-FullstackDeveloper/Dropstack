@@ -730,7 +730,7 @@ function DeliveryNotice({ className = "" }: { className?: string }) {
 function TopBar() {
   return (
     <div className="bg-[#1d1d19] px-4 py-2.5 text-center text-[11px] font-semibold uppercase tracking-[0.16em] text-white min-[641px]:py-3">
-      Complimentary shipping on orders over $75
+      Free shipping on every order
     </div>
   );
 }

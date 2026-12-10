@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { WorkerEnvironment } from "./types";
-import { customerAuthMiddleware } from "./auth";
+import { accountAuthMiddleware } from "./auth";
 
 const workspacesService = new Hono<WorkerEnvironment>();
 
@@ -160,7 +160,7 @@ async function ensureFreeSubscription(
   }
 }
 
-workspacesService.use("/*", customerAuthMiddleware);
+workspacesService.use("/*", accountAuthMiddleware);
 
 // Returns the account's active workspaces, available workspace types and plan catalogue.
 workspacesService.get("/", async (c) => {

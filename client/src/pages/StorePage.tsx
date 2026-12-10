@@ -7,11 +7,7 @@ import {
   Store as StoreIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-
-const API_BASE =
-  (import.meta.env.VITE_API_URL || "http://localhost:4000")
-    .replace(/\/+$/, "")
-    .replace(/\/api$/i, "") + "/api";
+import { API_URL } from "../config/api";
 
 interface StoreItem {
   id: string;
@@ -117,7 +113,7 @@ export default function StorePage() {
     try {
       const token = localStorage.getItem("merchant_token");
 
-      const response = await fetch(`${API_BASE}/stores`, {
+      const response = await fetch(`${API_URL}/stores`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: "include",
       });

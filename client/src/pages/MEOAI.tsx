@@ -11,11 +11,10 @@ import {
   UserRound,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { API_URL } from "../config/api";
+import { isConfirmedInvalidMerchantSession, notifyMerchantSessionInvalid } from "../services/merchantSession";
 
-const API_BASE = (import.meta.env.VITE_API_URL || window.location.origin)
-  .replace(/\/+$/, "")
-  .replace(/\/api$/i, "");
-const AI_ENDPOINT = `${API_BASE}/api/ai`;
+const AI_ENDPOINT = `${API_URL}/ai`;
 
 type MessageRole = "user" | "assistant";
 
@@ -226,10 +225,15 @@ export default function MEOAI() {
         }),
       });
 
-      if (response.status === 401 || response.status === 403) {
-        localStorage.removeItem("merchant_token");
-        window.dispatchEvent(new Event("meo:merchant-auth-changed"));
+      if (response.status === 401) {
+        const body = await response.clone().json().catch(() => ({}));
+        const tokenAtRequest = token;
+        if (tokenAtRequest && isConfirmedInvalidMerchantSession(response.status, String(body.error || body.message || ""))) {
+          notifyMerchantSessionInvalid(tokenAtRequest);
+        }
+        if (tokenAtRequest && isConfirmedInvalidMerchantSession(response.status, String(body.error || body.message || ""))) {
         window.location.assign("/merchant/login");
+        }
       }
 
       const data = await response.json();
@@ -343,10 +347,13 @@ export default function MEOAI() {
           }),
         });
 
-        if (response.status === 401 || response.status === 403) {
-          localStorage.removeItem("merchant_token");
-          window.dispatchEvent(new Event("meo:merchant-auth-changed"));
-          window.location.assign("/merchant/login");
+        if (response.status === 401) {
+          const body = await response.clone().json().catch(() => ({}));
+          const tokenAtRequest = token;
+          if (tokenAtRequest && isConfirmedInvalidMerchantSession(response.status, String(body.error || body.message || ""))) {
+            notifyMerchantSessionInvalid(tokenAtRequest);
+            window.location.assign("/merchant/login");
+          }
         }
 
         const data = await response.json();

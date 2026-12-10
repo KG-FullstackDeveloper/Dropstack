@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BadgePercent, Plus, Search, Tag, Trash2, ToggleLeft, ToggleRight, X } from "lucide-react";
-
-const API_ORIGIN = (import.meta.env.VITE_API_URL || "http://localhost:4000").replace(/\/+$/, "").replace(/\/api$/i, "");
+import { API_URL } from "../../config/api";
 type DiscountType = "product_amount" | "order_amount" | "buy_x_get_y" | "free_shipping";
 type Store = { id: string; name: string; slug: string; status: string };
 type Discount = { id: string; storeId: string; name: string; code: string; type: DiscountType; value: number; productIds: string[]; minimumOrderAmount: number | null; minimumQuantity: number | null; buyQuantity: number | null; getQuantity: number | null; getDiscountPercent: number; startsAt: string | null; endsAt: string | null; usageLimit: number | null; usageCount: number; perCustomerLimit: number | null; active: boolean };
@@ -14,7 +13,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   headers.set("Content-Type", "application/json");
   const token = localStorage.getItem("merchant_token");
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(`${API_ORIGIN}/api${path}`, { ...init, headers, credentials: "include" });
+  const response = await fetch(`${API_URL}${path}`, { ...init, headers, credentials: "include" });
   const body = await response.json();
   if (!response.ok || body.success === false) throw new Error(body.error || "Request failed.");
   return body.data as T;

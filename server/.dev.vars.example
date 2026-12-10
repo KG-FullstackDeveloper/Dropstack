@@ -1,0 +1,15 @@
+# Copy to .dev.vars for local Wrangler development. Keep secret values private.
+JWT_SECRET=replace-with-a-random-secret-at-least-32-characters
+CLIENT_URL=http://localhost:5173
+ENVIRONMENT=development
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+CJ_API_KEY=
+GROQ_API_KEY=
+GROQ_MODEL=qwen/qwen3.8-27b
+
+# Optional transactional mail. Add a verified sender before testing delivery.
+RESEND_API_KEY=
+EMAIL_FROM=Zelstack <orders@example.com>
+STORE_OWNER_EMAIL=

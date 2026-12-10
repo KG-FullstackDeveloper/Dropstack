@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
+import { API_URL as API_BASE } from "../config/api";
 import {
   Archive,
   Check,
@@ -50,11 +51,6 @@ type ApiResult<T> = {
   data?: T;
   error?: string;
 };
-
-const API_BASE =
-  (import.meta.env.VITE_API_URL || "http://localhost:4000")
-    .replace(/\/+$/, "")
-    .replace(/\/api$/i, "") + "/api";
 
 async function apiRequest<T>(
   endpoint: string,

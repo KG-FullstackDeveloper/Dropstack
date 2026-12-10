@@ -30,6 +30,10 @@ export type WorkerEnv = {
   CLOUDINARY_CLOUD_NAME?: string;
   CLOUDINARY_API_KEY?: string;
   CLOUDINARY_API_SECRET?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
+  STORE_OWNER_EMAIL?: string;
+  CJ_API_KEY?: string;
 };
 
 export type WorkerEnvironment = {
@@ -40,7 +44,6 @@ export type WorkerEnvironment = {
     adminName?: string;
     adminRole?: string;
     customerId?: string;
-    customerRole?: string;
   };
 };
 

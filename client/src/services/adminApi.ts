@@ -1,7 +1,5 @@
-const API_ORIGIN = (import.meta.env.VITE_API_URL || "http://localhost:4000")
-  .replace(/\/+$/, "")
-  .replace(/\/api$/i, "");
-const API_URL = `${API_ORIGIN}/api`;
+import { API_URL } from "../config/api";
+import { clearMerchantSession, isConfirmedInvalidMerchantSession, notifyMerchantSessionInvalid } from "./merchantSession";
 
 export interface AdminUser {
   id: string;
@@ -20,6 +18,16 @@ interface ApiResponse<T> {
   error?: string;
   message?: string;
   details?: string;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+    this.name = "ApiError";
+  }
 }
 
 export interface LoginSuccess {
@@ -172,9 +180,6 @@ function getToken(): string | null {
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
-  const isWorkerApi = API_ORIGIN.includes(":8787") || API_ORIGIN.includes("workers.dev");
-  let requestPath = path;
-  if (isWorkerApi && path === "/admin/orders") requestPath = "/orders";
   const headers = new Headers(options.headers);
 
   if (
@@ -189,7 +194,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.set("Authorization", "Bearer " + token);
   }
 
-  const response = await fetch(API_URL + requestPath, {
+  const response = await fetch(API_URL + path, {
     ...options,
     headers,
     credentials: "include",
@@ -232,13 +237,16 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       path === "/auth/forgot-password/verify" ||
       path === "/auth/forgot-password/reset";
 
-    if (response.status === 401 && !isAuthRequest) {
-      localStorage.removeItem("merchant_token");
-      window.dispatchEvent(new Event("meo:merchant-auth-changed"));
+    if (
+      !isAuthRequest &&
+      isConfirmedInvalidMerchantSession(response.status, errorMessage)
+    ) {
+      const tokenAtRequest = token;
+      if (tokenAtRequest) notifyMerchantSessionInvalid(tokenAtRequest);
       errorMessage = "Your merchant session has expired. Please log in again.";
     }
 
-    throw new Error(details ? errorMessage + " " + details : errorMessage);
+    throw new ApiError(details ? errorMessage + " " + details : errorMessage, response.status);
   }
 
   if (result && typeof result === "object") {
@@ -290,8 +298,6 @@ export async function login(
     throw new Error("The server returned an incomplete login response.");
   }
 
-  localStorage.setItem("merchant_token", result.token);
-
   return {
     token: result.token,
     admin: result.admin,
@@ -316,8 +322,6 @@ export async function signup(
     throw new Error("The server returned an incomplete signup response.");
   }
 
-  localStorage.setItem("merchant_token", result.token);
-
   return {
     token: result.token,
     admin: result.admin,
@@ -340,8 +344,6 @@ export async function verifyLoginTwoFactor(
     throw new Error("The server returned an incomplete verification response.");
   }
 
-  localStorage.setItem("merchant_token", result.token);
-
   return result;
 }
 
@@ -356,7 +358,7 @@ export async function resendLoginTwoFactor(adminId: string): Promise<{
 }
 
 export async function logout(): Promise<void> {
-  localStorage.removeItem("merchant_token");
+  clearMerchantSession();
   window.dispatchEvent(new Event("meo:merchant-auth-changed"));
 }
 
@@ -613,8 +615,14 @@ export const apiClient = {
 /* Admin                                                                      */
 /* -------------------------------------------------------------------------- */
 
-export async function getAdminOrders(): Promise<any[]> {
-  const result = await apiGet<unknown>("/admin/orders");
+export async function getAdminOrders(customerEmail?: string): Promise<any[]> {
+  // Both the Node API and the Worker expose the authenticated merchant order
+  // list at /orders. Keep the path independent of whether the Worker uses its
+  // local port, workers.dev, or a custom production hostname.
+  const query = customerEmail
+    ? `?customer_email=${encodeURIComponent(customerEmail.trim())}`
+    : "";
+  const result = await apiGet<unknown>(`/orders${query}`);
 
   if (Array.isArray(result)) {
     return result;

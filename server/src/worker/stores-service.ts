@@ -100,7 +100,20 @@ storesService.get("/public/:slug", async (c) => {
        WHERE s.slug=? COLLATE NOCASE AND LOWER(s.status)='active' AND COALESCE(m.archived,0)=0 LIMIT 1`,
     ).bind(c.req.param("slug")).first<StoreRecord>();
     if (!store) return c.json({ success: false, error: "Store not found or unavailable." }, 404);
-    return c.json({ success: true, data: store });
+    // Public storefront responses use an explicit allowlist. In particular,
+    // never return ownership identifiers or merchant-configured shipping fees.
+    return c.json({ success: true, data: {
+      id: store.id,
+      name: store.name,
+      slug: store.slug,
+      niche: store.niche ?? null,
+      domain: store.domain ?? null,
+      status: store.status,
+      shipping_fee: 0,
+      delivery_estimate: store.delivery_estimate ?? null,
+      created_at: store.created_at,
+      updated_at: store.updated_at,
+    } });
   } catch (error) {
     console.error("Worker public store lookup failed:", error);
     return c.json({ success: false, error: "Unable to load this store." }, 500);

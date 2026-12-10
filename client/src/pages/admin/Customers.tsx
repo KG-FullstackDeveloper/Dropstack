@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CustomerSummary } from "../../types/admin";
-import { getCustomers } from "../../services/adminApi";
+import type { AdminOrder } from "../../types/admin";
+import { getAdminOrders, getCustomers } from "../../services/adminApi";
 import { formatCurrency } from "../../utils/currency";
 import { useToast } from "../../components/admin/Toast";
 
@@ -116,6 +117,8 @@ export default function Customers() {
   >("recent");
   const [expandedCustomer, setExpandedCustomer] =
     useState<string | null>(null);
+  const [ordersByCustomer, setOrdersByCustomer] = useState<Record<string, AdminOrder[]>>({});
+  const [loadingCustomerOrders, setLoadingCustomerOrders] = useState<string | null>(null);
 
   const loadCustomers = useCallback(async () => {
     try {
@@ -138,6 +141,25 @@ export default function Customers() {
   useEffect(() => {
     loadCustomers();
   }, [loadCustomers]);
+
+  async function toggleCustomer(email: string, expanded: boolean) {
+    if (expanded) {
+      setExpandedCustomer(null);
+      return;
+    }
+    setExpandedCustomer(email);
+    if (Object.prototype.hasOwnProperty.call(ordersByCustomer, email)) return;
+    setLoadingCustomerOrders(email);
+    try {
+      const orders = await getAdminOrders(email);
+      setOrdersByCustomer((current) => ({ ...current, [email]: orders as AdminOrder[] }));
+    } catch (error) {
+      console.error(error);
+      addToast("Unable to load this customer's order history.", "error");
+    } finally {
+      setLoadingCustomerOrders((current) => current === email ? null : current);
+    }
+  }
 
   const stats = useMemo(() => {
     // Do not add amounts in different currencies together.
@@ -650,13 +672,7 @@ export default function Customers() {
                         <>
                           <tr
                             key={customerKey}
-                            onClick={() =>
-                              setExpandedCustomer(
-                                expanded
-                                  ? null
-                                  : customerKey,
-                              )
-                            }
+                            onClick={() => void toggleCustomer(customerKey, expanded)}
                             className="cursor-pointer border-t border-slate-100 transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40"
                           >
                             <td className="px-6 py-4">
@@ -768,6 +784,8 @@ export default function Customers() {
                                 className="px-6 py-5"
                               >
                                 <div className="grid gap-4 md:grid-cols-4">
+                                  <MiniDetail label="Phone" value={customer.customer_phone || "Not provided"} />
+                                  <MiniDetail label="Country" value={customer.country || "Not provided"} />
                                   <MiniDetail
                                     label="First order"
                                     value={formatDate(
@@ -794,6 +812,27 @@ export default function Customers() {
                                       customer.currency || "NGN",
                                     )}
                                   />
+                                </div>
+                                <div className="mt-5">
+                                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Order history</h3>
+                                  {loadingCustomerOrders === customerKey ? (
+                                    <p className="mt-3 text-sm text-slate-500">Loading orders...</p>
+                                  ) : (ordersByCustomer[customerKey] || []).length === 0 ? (
+                                    <p className="mt-3 text-sm text-slate-500">No orders found for this customer.</p>
+                                  ) : (
+                                    <div className="mt-3 space-y-2">
+                                      {ordersByCustomer[customerKey].map((order) => (
+                                        <div key={order.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-700 dark:bg-slate-900">
+                                          <div>
+                                            <p className="text-sm font-semibold">{order.order_reference || order.id}</p>
+                                            <p className="mt-1 text-xs text-slate-500">{formatDate(order.created_at)}</p>
+                                          </div>
+                                          <span className="text-xs font-medium capitalize text-slate-600 dark:text-slate-300">{String(order.order_status || "pending").replaceAll("_", " ")}</span>
+                                          <span className="text-sm font-bold">{formatCurrency(Number(order.total || 0), order.currency || customer.currency || "USD")}</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
                               </td>
                             </tr>

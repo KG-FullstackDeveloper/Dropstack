@@ -87,7 +87,7 @@ async function loadMerchantAnalytics(db: WorkerEnvironment["Bindings"]["DB"], cu
     orderCount += 1;
   }
 
-  const [products, visitors] = await Promise.all([
+  const [products, visitors, visitorLocations] = await Promise.all([
     db.prepare(
       `SELECT COUNT(DISTINCT p.id) AS count FROM products p
        WHERE EXISTS (SELECT 1 FROM stores s WHERE s.owner_customer_id=? AND
@@ -97,6 +97,12 @@ async function loadMerchantAnalytics(db: WorkerEnvironment["Bindings"]["DB"], cu
       `SELECT COUNT(*) AS count FROM visitors v
        INNER JOIN stores s ON s.id=v.store_id WHERE s.owner_customer_id=? AND v.created_at >= ?`,
     ).bind(customerId, new Date(start).toISOString()).first<{ count: number }>(),
+    db.prepare(
+      `SELECT country, city, region, latitude, longitude, SUM(visitors) AS visitors,
+              MAX(last_seen_at) AS lastSeenAt
+       FROM visitor_locations WHERE store_id IN (SELECT id FROM stores WHERE owner_customer_id=?)
+       GROUP BY country, city, region ORDER BY SUM(visitors) DESC LIMIT 100`,
+    ).bind(customerId).all<Record<string, unknown>>(),
   ]);
 
   return {
@@ -105,7 +111,7 @@ async function loadMerchantAnalytics(db: WorkerEnvironment["Bindings"]["DB"], cu
       visitors: Number(visitors?.count ?? 0),
     },
     series: [...buckets.values()].sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
-    visitorLocations: [],
+    visitorLocations: visitorLocations.results ?? [],
     products: Number(products?.count ?? 0),
   };
 }
@@ -113,7 +119,7 @@ async function loadMerchantAnalytics(db: WorkerEnvironment["Bindings"]["DB"], cu
 analyticsService.get("/", accountAuthMiddleware, async (c) => {
   try {
     const role = String(c.get("adminRole") || "").toLowerCase();
-    if (role === "customer") {
+    if (role === "store_owner") {
       const customerId = c.get("customerId");
       if (!customerId) return c.json({ success: false, error: "Merchant authentication is required." }, 401);
       const data = await loadMerchantAnalytics(c.env.DB, customerId);

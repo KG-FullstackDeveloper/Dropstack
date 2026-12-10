@@ -3,25 +3,31 @@ import { Hono } from "hono";
 import type { WorkerEnvironment } from "./types";
 import {
   accountAuthMiddleware,
-  workerAuthMiddleware,
-  customerAuthMiddleware,
 } from "./auth";
 
 const ordersService = new Hono<WorkerEnvironment>();
 
-// Platform-owner order list.
+// Return orders only for stores owned by the authenticated account.
 ordersService.get("/", accountAuthMiddleware, async (c) => {
   try {
     const role = String(c.get("adminRole") || "").toLowerCase();
     const customerId = c.get("customerId");
-    const result = role === "customer" && customerId
-      ? await c.env.DB.prepare(
+    const customerEmail = (c.req.query("customer_email") || "").trim().toLowerCase();
+    const result = role === "store_owner" && customerId
+      ? customerEmail
+        ? await c.env.DB.prepare(
+            `SELECT o.* FROM orders o
+             INNER JOIN stores s ON s.id=o.store_id
+             WHERE s.owner_customer_id=? AND LOWER(TRIM(o.customer_email))=?
+             ORDER BY o.created_at DESC, o.id DESC LIMIT 250`,
+          ).bind(customerId, customerEmail).all<Record<string, unknown>>()
+        : await c.env.DB.prepare(
           `SELECT o.* FROM orders o
            INNER JOIN stores s ON s.id=o.store_id
            WHERE s.owner_customer_id=?
            ORDER BY o.created_at DESC, o.id DESC LIMIT 250`,
         ).bind(customerId).all<Record<string, unknown>>()
-      : role === "platform_owner"
+      : role === "platform_owner" && !customerEmail
         ? await c.env.DB.prepare(
             `SELECT * FROM orders ORDER BY created_at DESC, id DESC LIMIT 250`,
           ).all<Record<string, unknown>>()
@@ -40,7 +46,7 @@ ordersService.get("/", accountAuthMiddleware, async (c) => {
 });
 
 // Merchant order list: only orders from stores owned by this merchant.
-ordersService.get("/mine", customerAuthMiddleware, async (c) => {
+ordersService.get("/mine", accountAuthMiddleware, async (c) => {
   try {
     const customerId = c.get("customerId");
 
@@ -76,23 +82,31 @@ ordersService.get("/mine", customerAuthMiddleware, async (c) => {
   }
 });
 
-// Platform-owner order details.
-ordersService.get("/:id", workerAuthMiddleware, async (c) => {
+// Order details are restricted to stores owned by the authenticated account.
+ordersService.get("/:id", accountAuthMiddleware, async (c) => {
   try {
-    if (c.get("adminRole") !== "platform_owner") {
+    const role = String(c.get("adminRole") || "").toLowerCase();
+    const customerId = c.get("customerId");
+
+    if (
+      role !== "store_owner" ||
+      !customerId
+    ) {
       return c.json(
-        { success: false, error: "Platform-owner access required." },
+        { success: false, error: "Merchant authentication is required." },
         403,
       );
     }
 
     const result = await c.env.DB.prepare(
-      `SELECT *
-       FROM orders
-       WHERE id = ?
+      `SELECT o.*
+       FROM orders o
+       INNER JOIN stores s ON s.id = o.store_id
+       WHERE o.id = ?
+         AND s.owner_customer_id = ?
        LIMIT 1`,
     )
-      .bind(c.req.param("id"))
+      .bind(c.req.param("id"), customerId)
       .first<Record<string, unknown>>();
 
     if (!result) {
@@ -110,7 +124,7 @@ ordersService.get("/:id", workerAuthMiddleware, async (c) => {
 });
 
 // Merchant order details.
-ordersService.get("/mine/:id", customerAuthMiddleware, async (c) => {
+ordersService.get("/mine/:id", accountAuthMiddleware, async (c) => {
   try {
     const customerId = c.get("customerId");
 
@@ -146,12 +160,18 @@ ordersService.get("/mine/:id", customerAuthMiddleware, async (c) => {
   }
 });
 
-// Platform-owner order updates.
-ordersService.patch("/:id", workerAuthMiddleware, async (c) => {
+// Order updates are restricted to stores owned by the authenticated account.
+ordersService.patch("/:id", accountAuthMiddleware, async (c) => {
   try {
-    if (c.get("adminRole") !== "platform_owner") {
+    const role = String(c.get("adminRole") || "").toLowerCase();
+    const customerId = c.get("customerId");
+
+    if (
+      role !== "store_owner" ||
+      !customerId
+    ) {
       return c.json(
-        { success: false, error: "Platform-owner access required." },
+        { success: false, error: "Merchant authentication is required." },
         403,
       );
     }
@@ -165,17 +185,9 @@ ordersService.patch("/:id", workerAuthMiddleware, async (c) => {
 
     const allowedFields = [
       "order_status",
-      "payment_status",
-      "settlement_status",
       "tracking_number",
-      "customer_name",
-      "customer_email",
-      "customer_phone",
-      "shipping_address",
-      "city",
-      "state",
-      "postal_code",
-      "country",
+      "supplier_name",
+      "supplier_order_reference",
     ];
 
     const updates = Object.entries(body).filter(([field]) =>
@@ -197,13 +209,20 @@ ordersService.patch("/:id", workerAuthMiddleware, async (c) => {
     const result = await c.env.DB.prepare(
       `UPDATE orders
        SET ${assignments.join(", ")}, updated_at = ?
-       WHERE id = ?`,
+       WHERE id = ?
+         AND store_id IN (
+           SELECT id FROM stores WHERE owner_customer_id = ?
+         )`,
     )
-      .bind(...values)
+      .bind(...values, customerId)
       .run();
 
     if (!result.success) {
       throw new Error(result.error || "Order update failed.");
+    }
+
+    if ((result.meta?.changes ?? 0) === 0) {
+      return c.json({ success: false, error: "Order not found." }, 404);
     }
 
     return c.json({
@@ -217,7 +236,7 @@ ordersService.patch("/:id", workerAuthMiddleware, async (c) => {
 });
 
 // Merchant order updates, restricted to their own stores.
-ordersService.patch("/mine/:id", customerAuthMiddleware, async (c) => {
+ordersService.patch("/mine/:id", accountAuthMiddleware, async (c) => {
   try {
     const customerId = c.get("customerId");
 

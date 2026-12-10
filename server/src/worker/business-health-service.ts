@@ -8,7 +8,10 @@ const businessHealthService = new Hono<WorkerEnvironment>();
 businessHealthService.get("/", accountAuthMiddleware, async (c) => {
   try {
     const role = String(c.get("adminRole") || "").toLowerCase();
-    if (role !== "customer" || !c.get("customerId")) {
+    if (
+      role !== "store_owner" ||
+      !c.get("customerId")
+    ) {
       return c.json({ success: false, error: "Business health is available to a signed-in business owner." }, 403);
     }
 

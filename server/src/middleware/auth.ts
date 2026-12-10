@@ -6,12 +6,9 @@ export interface AuthVariables {
   adminEmail: string;
   adminName: string;
   adminRole: string;
-  customerId?: string;
-  customerRole?: string;
 }
 
 interface AdminJwtPayload {
-  id?: string;
   sub?: string;
   email: string;
   name: string;
@@ -47,7 +44,7 @@ export const authMiddleware: MiddlewareHandler<{
       JWT_SECRET,
     ) as AdminJwtPayload;
 
-    const adminId = decoded.id ?? decoded.sub;
+    const adminId = decoded.sub;
 
     if (!adminId) {
       return c.json(
@@ -56,21 +53,20 @@ export const authMiddleware: MiddlewareHandler<{
       );
     }
 
-    const normalizedRole = String(decoded.role || "store_owner").trim().toLowerCase();
+    const normalizedRole = String(decoded.role || "").trim().toLowerCase();
 
-    if (normalizedRole !== "store_owner" && normalizedRole !== "customer") {
-      return c.json({ success: false, error: "Administrator access required." }, 403);
+    if (normalizedRole !== "store_owner") {
+      return c.json({ success: false, error: "Merchant access required." }, 403);
+    }
+
+    if (typeof decoded.email !== "string" || !decoded.email.trim()) {
+      return c.json({ success: false, error: "Invalid merchant session." }, 401);
     }
 
     c.set("adminId", adminId);
-    c.set("adminEmail", decoded.email);
-    c.set("adminName", decoded.name);
+    c.set("adminEmail", decoded.email.trim().toLowerCase());
+    c.set("adminName", typeof decoded.name === "string" ? decoded.name : "");
     c.set("adminRole", normalizedRole);
-
-    if (normalizedRole.toLowerCase() === "customer") {
-      c.set("customerId", adminId);
-      c.set("customerRole", "customer");
-    }
 
     await next();
   } catch {
@@ -80,3 +76,4 @@ export const authMiddleware: MiddlewareHandler<{
     );
   }
 };
+

@@ -176,6 +176,14 @@ test("merchant auth, store access, content, and discounts are owner-scoped", asy
   assert.equal(legacyLoginBody.data.admin.role, "store_owner");
   assert.notEqual(legacyLoginBody.data.admin.id, "customer_legacy_owner");
 
+  const publicStore = await request("/api/stores/public/legacy-store");
+  assert.equal(publicStore.status, 200);
+  const publicStoreData = (await publicStore.json()) as {
+    data: Record<string, unknown>;
+  };
+  assert.equal(publicStoreData.data.shipping_fee, 0);
+  assert.equal("owner_customer_id" in publicStoreData.data, false);
+
   const legacyStores = await request("/api/stores", {
     token: legacyLoginBody.data.token,
   });
@@ -262,6 +270,125 @@ test("merchant auth, store access, content, and discounts are owner-scoped", asy
       .get(store.id)?.owner_customer_id,
     ownerLink.customer_id,
   );
+
+  const orderCreatedAt = new Date().toISOString();
+  sqlite
+    .prepare(
+      `INSERT INTO orders
+       (id, store_id, customer_name, customer_email, shipping_address, country,
+        currency, subtotal, total, payment_status, order_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      "merchant_order_one",
+      store.id,
+      "Order Customer",
+      "order-customer@example.test",
+      "1 Test Street",
+      "US",
+      "USD",
+      100,
+      100,
+      "paid",
+      "confirmed",
+      orderCreatedAt,
+      orderCreatedAt,
+    );
+  sqlite
+    .prepare(
+      `INSERT INTO order_items
+       (id, order_id, product_name, quantity, selling_price, supplier_cost,
+        shipping_cost, other_cost, total, profit)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      "merchant_order_item_one",
+      "merchant_order_one",
+      "Test product",
+      2,
+      50,
+      20,
+      5,
+      0,
+      100,
+      50,
+    );
+
+  const merchantOrders = await request("/api/orders", { token });
+  assert.equal(merchantOrders.status, 200);
+  assert.deepEqual(
+    (await merchantOrders.json() as { data: Array<{ id: string }> }).data.map(
+      (order) => order.id,
+    ),
+    ["merchant_order_one"],
+  );
+
+  const merchantOrder = await request("/api/orders/merchant_order_one", {
+    token,
+  });
+  assert.equal(merchantOrder.status, 200);
+  assert.equal(
+    (await merchantOrder.json() as { data: { id: string } }).data.id,
+    "merchant_order_one",
+  );
+
+  const merchantCustomers = await request("/api/customers", { token });
+  assert.equal(merchantCustomers.status, 200);
+  const customerRows = (await merchantCustomers.json()) as {
+    data: Array<{ customer_email: string }>;
+  };
+  assert.deepEqual(customerRows.data.map((row) => row.customer_email), ["order-customer@example.test"]);
+
+  const analytics = await request("/api/analytics", { token });
+  assert.equal(analytics.status, 200);
+  const analyticsData = (await analytics.json()) as {
+    data: { summary: { orders: number; revenue: number } };
+  };
+  assert.equal(analyticsData.data.summary.orders, 1);
+  assert.equal(analyticsData.data.summary.revenue, 100);
+
+  const businessHealth = await request("/api/business-health", { token });
+  assert.equal(businessHealth.status, 200);
+  assert.equal(
+    (await businessHealth.json() as {
+      data: { currentPeriod: { orders: number } };
+    }).data.currentPeriod.orders,
+    1,
+  );
+
+  const updateMerchantOrder = await request(
+    "/api/orders/merchant_order_one",
+    {
+      method: "PATCH",
+      token,
+      body: {
+        order_status: "supplier_ordered",
+        tracking_number: "TRACK-123",
+        supplier_name: "Test Supplier",
+        supplier_order_reference: "SUP-123",
+        payment_status: "refunded",
+      },
+    },
+  );
+  assert.equal(updateMerchantOrder.status, 200);
+  const updatedMerchantOrder = sqlite
+    .prepare(
+      `SELECT order_status, tracking_number, supplier_name,
+              supplier_order_reference, payment_status
+       FROM orders WHERE id = ?`,
+    )
+    .get("merchant_order_one") as {
+    order_status: string;
+    tracking_number: string;
+    supplier_name: string;
+    supplier_order_reference: string;
+    payment_status: string;
+  };
+  assert.equal(updatedMerchantOrder.order_status, "supplier_ordered");
+  assert.equal(updatedMerchantOrder.tracking_number, "TRACK-123");
+  assert.equal(updatedMerchantOrder.supplier_name, "Test Supplier");
+  assert.equal(updatedMerchantOrder.supplier_order_reference, "SUP-123");
+  assert.equal(updatedMerchantOrder.payment_status, "paid");
 
   const configResponse = await request("/api/store/mine", { token });
   assert.equal(configResponse.status, 200);
@@ -374,6 +501,51 @@ test("merchant auth, store access, content, and discounts are owner-scoped", asy
   };
   assert.equal(otherStores.data.length, 1);
   assert.notEqual(otherStores.data[0]?.id, store.id);
+  const otherStoreId = otherStores.data[0]?.id;
+  assert.ok(otherStoreId);
+
+  sqlite
+    .prepare(
+      `INSERT INTO orders
+       (id, store_id, customer_name, customer_email, shipping_address,
+        country, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      "merchant_two_order",
+      otherStoreId,
+      "Other Customer",
+      "other-customer@example.test",
+      "2 Test Street",
+      "US",
+      orderCreatedAt,
+      orderCreatedAt,
+    );
+
+  const otherMerchantOrder = await request("/api/orders/merchant_two_order", {
+    token: otherToken,
+  });
+  assert.equal(otherMerchantOrder.status, 200);
+  const otherMerchantCustomers = await request("/api/customers", { token: otherToken });
+  assert.equal(otherMerchantCustomers.status, 200);
+  assert.deepEqual(
+    ((await otherMerchantCustomers.json()) as { data: Array<{ customer_email: string }> }).data.map((row) => row.customer_email),
+    ["other-customer@example.test"],
+  );
+  const foreignMerchantOrder = await request(
+    "/api/orders/merchant_two_order",
+    { token },
+  );
+  assert.equal(foreignMerchantOrder.status, 404);
+  const foreignOrderUpdate = await request(
+    "/api/orders/merchant_two_order",
+    {
+      method: "PATCH",
+      token,
+      body: { order_status: "cancelled" },
+    },
+  );
+  assert.equal(foreignOrderUpdate.status, 404);
 
   const otherConfigResponse = await request("/api/store/mine", {
     token: otherToken,
@@ -427,7 +599,7 @@ test("merchant auth, store access, content, and discounts are owner-scoped", asy
   assert.ok(discountColumns.some((column) => column.name === "name"));
 });
 
-test("customer tokens cannot access merchant store and discount APIs", async () => {
+test("customer tokens cannot access merchant dashboard APIs", async () => {
   const customerId = "customer-shopper-token";
   const now = new Date().toISOString();
   sqlite
@@ -456,4 +628,50 @@ test("customer tokens cannot access merchant store and discount APIs", async () 
     token,
   });
   assert.equal(discountsResponse.status, 403);
+
+  for (const path of [
+    "/api/analytics",
+    "/api/business-health",
+    "/api/orders",
+    "/api/orders/mine",
+    "/api/products/all",
+    "/api/products/admin/mine",
+    "/api/inventory",
+    "/api/inventory/mine",
+    "/api/settings/dashboard",
+  ]) {
+    const response = await request(path, { token });
+    assert.equal(response.status, 403, `customer token was accepted by ${path}`);
+  }
+});
+
+test("shopper authentication routes are gone and platform customer records are not promoted", async () => {
+  const now = new Date().toISOString();
+  sqlite.prepare(
+    `INSERT INTO platform_customers
+     (id, name, email, plan, status, store_limit, stores_used, role, created_at, updated_at)
+     VALUES (?, ?, ?, 'starter', 'active', 1, 0, 'customer', ?, ?)`,
+  ).run("preserved_platform_record", "Existing Business", "preserved-account@example.test", now, now);
+
+  for (const path of ["/api/auth/customer/register", "/api/auth/customer/login"]) {
+    const response = await request(path, {
+      method: "POST",
+      body: { name: "Shopper", email: "shopper@example.test", password: "password-123" },
+    });
+    assert.equal(response.status, 404);
+  }
+
+  const signup = await request("/api/auth/signup", {
+    method: "POST",
+    body: { name: "Existing Business", email: "preserved-account@example.test", password: "merchant-password-123" },
+  });
+  assert.equal(signup.status, 409);
+  assert.equal(
+    sqlite.prepare("SELECT id FROM platform_customers WHERE id = ?").get("preserved_platform_record")?.id,
+    "preserved_platform_record",
+  );
+  assert.equal(
+    sqlite.prepare("SELECT id FROM admin_users WHERE LOWER(email) = LOWER(?)").get("preserved-account@example.test"),
+    undefined,
+  );
 });

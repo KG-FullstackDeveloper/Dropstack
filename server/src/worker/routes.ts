@@ -4,7 +4,8 @@ import type { WorkerEnvironment } from "./types";
 
 import { loginAdmin, signupAdmin } from "./admin-auth";
 import { workerAuthMiddleware } from "./auth";
-import { loginCustomer, registerCustomer } from "./customer-auth";
+import { accountAuthMiddleware } from "./auth";
+import { createCJRouter } from "../routes/cj";
 import aiService from "./ai-service";
 
 import adminService from "./admin-service";
@@ -21,8 +22,15 @@ import storeConfigService from "./store-config-service";
 import businessHealthService from "./business-health-service";
 import mediaService from "./media-service";
 import workspacesService from "./workspaces-service";
+import checkoutService from "./checkout-service";
+import orderConfirmationService from "./order-confirmation-service";
+import marketService from "./market-service";
+import visitorsService from "./visitors-service";
+import trackingService from "./tracking-service";
+import authAccountService from "./auth-account-service";
 
 const routes = new Hono<WorkerEnvironment>();
+const cjService = createCJRouter<WorkerEnvironment>((c) => c.env.CJ_API_KEY, accountAuthMiddleware);
 
 routes.get("/health", async (c) => {
   try {
@@ -54,94 +62,26 @@ routes.get("/health", async (c) => {
 // Admin authentication
 routes.post("/auth/login", loginAdmin);
 routes.post("/auth/signup", signupAdmin);
+routes.route("/auth", authAccountService);
 
-// Customer authentication
-routes.post("/auth/customer/register", registerCustomer);
-routes.post("/auth/customer/login", loginCustomer);
-
-// Admin session only.
-// Customer tokens must never be treated as admin sessions.
+// The middleware verifies the token, current admin record, and merchant role.
+// Return that resolved identity directly instead of repeating DB/role checks.
 routes.get("/auth/me", workerAuthMiddleware, async (c) => {
-  try {
-    const tokenRole = String(c.get("adminRole") || "")
-      .trim()
-      .toLowerCase();
-
-    if (tokenRole === "customer") {
-      return c.json(
-        {
-          success: false,
-          error: "Administrator access required.",
-        },
-        403,
-      );
-    }
-
-    const adminId = c.get("adminId");
-
-    if (!adminId) {
-      return c.json(
-        {
-          success: false,
-          error: "Invalid administrator session.",
-        },
-        401,
-      );
-    }
-
-    const admin = await c.env.DB.prepare(
-      `SELECT id, email, name, role
-       FROM admin_users
-       WHERE id = ?
-       LIMIT 1`,
-    )
-      .bind(adminId)
-      .first<{
-        id: string;
-        email: string;
-        name: string | null;
-        role: string | null;
-      }>();
-
-    if (!admin) {
-      return c.json(
-        {
-          success: false,
-          error: "Admin account not found.",
-        },
-        404,
-      );
-    }
-
-    if (
-      String(admin.role || "").trim().toLowerCase() !== "store_owner"
-    ) {
-      return c.json(
-        { success: false, error: "Merchant account not found." },
-        404,
-      );
-    }
-
-    return c.json({
-      success: true,
-      data: {
-        id: admin.id,
-        email: admin.email,
-        name: admin.name ?? null,
-        role: "store_owner",
-      },
-    });
-  } catch (error) {
-    console.error("Admin session lookup failed:", error);
-
-    return c.json(
-      {
-        success: false,
-        error: "Unable to verify administrator session.",
-      },
-      500,
-    );
+  const adminId = c.get("adminId");
+  const email = c.get("adminEmail");
+  if (!adminId || !email) {
+    return c.json({ success: false, error: "Invalid merchant session." }, 401);
   }
+
+  return c.json({
+    success: true,
+    data: {
+      id: adminId,
+      email,
+      name: c.get("adminName") ?? null,
+      role: "store_owner",
+    },
+  });
 });
 
 // Public contact form.
@@ -163,5 +103,11 @@ routes.route("/settings", settingsService);
 routes.route("/store", storeConfigService);
 routes.route("/business-health", businessHealthService);
 routes.route("/workspaces", workspacesService);
+routes.route("/checkout", checkoutService);
+routes.route("/order-confirmation", orderConfirmationService);
+routes.route("/market", marketService);
+routes.route("/visitors", visitorsService);
+routes.route("/tracking", trackingService);
+routes.route("/cj", cjService);
 
 export default routes;

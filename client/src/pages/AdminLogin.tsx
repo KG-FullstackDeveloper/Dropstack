@@ -32,7 +32,7 @@ const fieldClass =
   "w-full rounded-2xl border border-white/[0.12] bg-[#080d1b]/80 px-4 py-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-blue-400/70 focus:ring-4 focus:ring-blue-500/10";
 
 export default function AdminLogin() {
-  const { loading, admin, login, signup } = useAuth();
+  const { loading, admin, login, signup, sessionError, refreshSession } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = searchParams.get("mode") === "signup" ? "signup" : "login";
@@ -489,6 +489,13 @@ export default function AdminLogin() {
                     <AlertCircle size={17} className="mt-0.5 shrink-0" />
                     <span>{error}</span>
                   </motion.div>
+                )}
+
+                {sessionError && (
+                  <div role="status" className="mt-5 flex items-start justify-between gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.08] p-4 text-sm leading-6 text-amber-100">
+                    <span>{sessionError}</span>
+                    <button type="button" onClick={() => void refreshSession()} className="shrink-0 font-bold underline">Retry</button>
+                  </div>
                 )}
 
                 {recoveryMessage && (

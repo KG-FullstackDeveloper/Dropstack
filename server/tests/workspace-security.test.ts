@@ -31,13 +31,18 @@ db.prepare(
   now,
 );
 
-const customerToken = jwt.default.sign(
+const merchantToken = jwt.default.sign(
   {
-    id: "customer-security-test",
+    id: "admin-security-test",
+    sub: "admin-security-test",
     email: "business@example.invalid",
     name: "Business Owner",
-    role: "customer",
+    role: "store_owner",
   },
+  process.env.JWT_SECRET,
+);
+const customerToken = jwt.default.sign(
+  { sub: "customer-security-test", email: "business@example.invalid", role: "customer" },
   process.env.JWT_SECRET,
 );
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -47,14 +52,24 @@ test("admin router does not expose global reset or platform audit endpoints", as
     const response = await admin.request(path, {
       headers: auth(customerToken),
     });
-    assert.equal(response.status, 404);
+    assert.equal(response.status, 403);
   }
+
+  const merchantDashboard = await admin.request("/stats", {
+    headers: auth(customerToken),
+  });
+  assert.equal(merchantDashboard.status, 403);
+});
+
+test("customer role tokens cannot access merchant workspace routes", async () => {
+  const response = await workspaces.request("/", { headers: auth(customerToken) });
+  assert.equal(response.status, 403);
 });
 
 test("Freelance Hub cannot be activated in phase one", async () => {
   const response = await workspaces.request("/activate", {
     method: "POST",
-    headers: { ...auth(customerToken), "Content-Type": "application/json" },
+    headers: { ...auth(merchantToken), "Content-Type": "application/json" },
     body: JSON.stringify({ workspaceType: "freelance_hub" }),
   });
   assert.equal(response.status, 400);
@@ -63,7 +78,7 @@ test("Freelance Hub cannot be activated in phase one", async () => {
 test("business workspace activation is independent and audited", async () => {
   const response = await workspaces.request("/activate", {
     method: "POST",
-    headers: { ...auth(customerToken), "Content-Type": "application/json" },
+    headers: { ...auth(merchantToken), "Content-Type": "application/json" },
     body: JSON.stringify({ workspaceType: "digital_products" }),
   });
   assert.equal(response.status, 201);

@@ -14,6 +14,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { getProducts, getStoreConfig } from "../services/api";
+import { API_URL } from "../config/api";
 
 interface StoreRow {
   id: string;
@@ -307,12 +308,11 @@ export default function StorePerformance() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:4000")
-    .replace(/\/+$/, "")
-    .replace(/\/api$/i, "");
-
   async function getOrders(): Promise<RawOrder[]> {
-    const response = await fetch(`${API_URL}/api/orders`);
+    const token = localStorage.getItem("merchant_token");
+    const response = await fetch(`${API_URL}/orders`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
     const result = (await response.json()) as {
       success?: boolean;
       data?: RawOrder[];

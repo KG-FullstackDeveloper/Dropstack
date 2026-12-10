@@ -1,24 +1,9 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { WorkerEnvironment } from "./types";
-import { customerAuthMiddleware, workerAuthMiddleware } from "./auth";
+import { accountAuthMiddleware, workerAuthMiddleware } from "./auth";
 
 const customersService = new Hono<WorkerEnvironment>();
-
-interface PlatformCustomer {
-  id: string;
-  name: string | null;
-  email: string;
-  company: string | null;
-  plan: string | null;
-  status: string | null;
-  subscription_expires_at: string | null;
-  store_limit: number | null;
-  stores_used: number | null;
-  created_at: string | null;
-  updated_at: string | null;
-  current_workspace_type?: string | null;
-}
 
 function requirePlatformOwner(
   c: Context<WorkerEnvironment>,
@@ -41,88 +26,58 @@ function requirePlatformOwner(
   return next();
 }
 
-async function getCustomerAccount(
-  c: Context<WorkerEnvironment>,
-): Promise<PlatformCustomer | null> {
-  const customerId = c.get("customerId");
-
-  if (!customerId) {
-    return null;
-  }
-
-  return c.env.DB.prepare(
-    `SELECT
-       id,
-       name,
-       email,
-       company,
-       plan,
-       status,
-       subscription_expires_at,
-       store_limit,
-       stores_used,
-       created_at,
-       updated_at,
-       current_workspace_type
-     FROM platform_customers
-     WHERE id = ?
-     LIMIT 1`,
-  )
-    .bind(customerId)
-    .first<PlatformCustomer>();
-}
-
-function customerIsActive(customer: PlatformCustomer): boolean {
-  return String(customer.status || "active")
-    .trim()
-    .toLowerCase() === "active";
-}
-
-function serializeCustomer(customer: PlatformCustomer) {
-  return {
-    id: customer.id,
-    name: customer.name || customer.email,
-    email: customer.email,
-    company: customer.company ?? null,
-    plan: customer.plan || "starter",
-    role: "customer",
-    status: customer.status || "active",
-    subscriptionExpiresAt: customer.subscription_expires_at ?? null,
-    storeLimit: Math.max(0, Number(customer.store_limit ?? 1)),
-    storesUsed: Math.max(0, Number(customer.stores_used ?? 0)),
-    createdAt: customer.created_at,
-    updatedAt: customer.updated_at,
-    currentWorkspaceType: customer.current_workspace_type || "dropship_meo",
-  };
-}
-
 /* -------------------------------------------------------------------------- */
-/* Platform owner: list merchant accounts                                     */
+/* Merchant: list customers from this merchant's Global store orders          */
 /* -------------------------------------------------------------------------- */
 
-customersService.get(
-  "/",
-  workerAuthMiddleware,
-  requirePlatformOwner,
-  async (c) => {
+customersService.get("/", accountAuthMiddleware, async (c) => {
     try {
-      const result = await c.env.DB.prepare(
-        `SELECT
-           id,
-           name,
-           email,
-           company,
-           plan,
-           status,
-           subscription_expires_at,
-           store_limit,
-           stores_used,
-           created_at,
-           updated_at
-         FROM platform_customers
-         ORDER BY created_at DESC, id DESC
-         LIMIT 250`,
-      ).all<PlatformCustomer>();
+      const customerId = c.get("customerId");
+      const result = await c.env.DB.prepare(`
+        SELECT
+          (SELECT latest.customer_email FROM orders latest
+           WHERE LOWER(TRIM(latest.customer_email))=LOWER(TRIM(orders.customer_email))
+             AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id=?)
+             AND COALESCE(latest.workspace, 'global')='global'
+           ORDER BY latest.created_at DESC LIMIT 1) AS customer_email,
+          (SELECT latest.customer_name FROM orders latest
+           WHERE LOWER(TRIM(latest.customer_email))=LOWER(TRIM(orders.customer_email))
+             AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id=?)
+             AND COALESCE(latest.workspace, 'global')='global'
+           ORDER BY latest.created_at DESC LIMIT 1) AS customer_name,
+          (SELECT latest.customer_phone FROM orders latest
+           WHERE LOWER(TRIM(latest.customer_email))=LOWER(TRIM(orders.customer_email))
+             AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id=?)
+             AND COALESCE(latest.workspace, 'global')='global'
+           ORDER BY latest.created_at DESC LIMIT 1) AS customer_phone,
+          (SELECT latest.country FROM orders latest
+           WHERE LOWER(TRIM(latest.customer_email))=LOWER(TRIM(orders.customer_email))
+             AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id=?)
+             AND COALESCE(latest.workspace, 'global')='global'
+           ORDER BY latest.created_at DESC LIMIT 1) AS country,
+          (SELECT latest.currency FROM orders latest
+           WHERE LOWER(TRIM(latest.customer_email))=LOWER(TRIM(orders.customer_email))
+             AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id=?)
+             AND COALESCE(latest.workspace, 'global')='global'
+           ORDER BY latest.created_at DESC LIMIT 1) AS currency,
+          COUNT(*) AS order_count,
+          SUM(CASE WHEN LOWER(TRIM(COALESCE(payment_status,'')))='confirmed'
+            AND LOWER(TRIM(COALESCE(order_status,''))) NOT IN ('cancelled','refunded')
+            AND COALESCE(currency,'')=COALESCE((SELECT latest.currency FROM orders latest
+              WHERE LOWER(TRIM(latest.customer_email))=LOWER(TRIM(orders.customer_email))
+                AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id=?)
+                AND COALESCE(latest.workspace,'global')='global'
+              ORDER BY latest.created_at DESC LIMIT 1),'')
+            THEN COALESCE(total,0) ELSE 0 END) AS total_spend,
+          MIN(created_at) AS first_order_at, MAX(created_at) AS last_order_at
+        FROM orders
+        WHERE store_id IN (SELECT id FROM stores WHERE owner_customer_id=?)
+          AND COALESCE(workspace,'global')='global'
+          AND TRIM(COALESCE(customer_email,''))!=''
+        GROUP BY LOWER(TRIM(customer_email))
+        ORDER BY MAX(created_at) DESC LIMIT 1000
+      `).bind(customerId, customerId, customerId, customerId, customerId, customerId, customerId)
+        .all<Record<string, unknown>>();
 
       if (!result.success) {
         throw new Error("Merchant account query failed.");
@@ -138,13 +93,12 @@ customersService.get(
       return c.json(
         {
           success: false,
-          error: "Unable to load merchant accounts.",
+          error: "Unable to load customers.",
         },
         500,
       );
     }
-  },
-);
+});
 
 /* -------------------------------------------------------------------------- */
 /* Platform owner: alternate list endpoint                                    */
@@ -172,7 +126,7 @@ customersService.get(
          FROM platform_customers
          ORDER BY created_at DESC, id DESC
          LIMIT 250`,
-      ).all<PlatformCustomer>();
+      ).all<Record<string, unknown>>();
 
       if (!result.success) {
         throw new Error("Merchant account query failed.");
@@ -193,100 +147,7 @@ customersService.get(
         500,
       );
     }
-  },
-);
-
-/* -------------------------------------------------------------------------- */
-/* Customer: own account                                                      */
-/* -------------------------------------------------------------------------- */
-
-customersService.get("/me", customerAuthMiddleware, async (c) => {
-  try {
-    const customer = await getCustomerAccount(c);
-
-    if (!customer) {
-      return c.json(
-        {
-          success: false,
-          error: "Customer account not found.",
-        },
-        404,
-      );
-    }
-
-    if (!customerIsActive(customer)) {
-      return c.json(
-        {
-          success: false,
-          error: "Your account is currently inactive.",
-        },
-        403,
-      );
-    }
-
-    return c.json({
-      success: true,
-      data: serializeCustomer(customer),
-    });
-  } catch (error) {
-    console.error("Customer account lookup failed:", error);
-
-    return c.json(
-      {
-        success: false,
-        error: "Unable to load your account.",
-      },
-      500,
-    );
-  }
 });
 
 /* -------------------------------------------------------------------------- */
-/* Customer: dashboard account information                                    */
-/* -------------------------------------------------------------------------- */
-
-customersService.get("/dashboard", customerAuthMiddleware, async (c) => {
-  try {
-    const customer = await getCustomerAccount(c);
-
-    if (!customer) {
-      return c.json(
-        {
-          success: false,
-          error: "Customer account not found.",
-        },
-        404,
-      );
-    }
-
-    if (!customerIsActive(customer)) {
-      return c.json(
-        {
-          success: false,
-          error: "Your account is currently inactive.",
-        },
-        403,
-      );
-    }
-
-    return c.json({
-      success: true,
-      data: {
-        ...serializeCustomer(customer),
-        accountType: "merchant",
-      },
-    });
-  } catch (error) {
-    console.error("Customer dashboard lookup failed:", error);
-
-    return c.json(
-      {
-        success: false,
-        error: "Unable to load your dashboard.",
-      },
-      500,
-    );
-  }
-});
-
 export default customersService;

@@ -15,7 +15,7 @@ import {
   getAccountWorkspaces,
   selectWorkspace,
   type AccountWorkspace,
-} from "../services/customerApi";
+} from "../services/workspaceApi";
 
 const content: Record<
   "digital_products" | "affiliate_marketing",

@@ -178,7 +178,7 @@ const sections: Array<{
   { id: "shipping", label: "Shipping & delivery", description: "Rates, thresholds and supplier costs", icon: Truck },
   { id: "taxes", label: "Taxes & duties", description: "Regional tax and import behavior", icon: ReceiptText },
   { id: "notifications", label: "Notifications", description: "Customer and merchant messages", icon: Bell },
-  { id: "customers", label: "Customer accounts", description: "Accounts, wishlist and loyalty", icon: Users },
+  { id: "customers", label: "Customer experience", description: "Storefront shopping conveniences", icon: Users },
   { id: "marketing", label: "Marketing", description: "Email capture and tracking", icon: Megaphone },
   { id: "seo", label: "SEO", description: "Search and social metadata", icon: Search },
   { id: "policies", label: "Policies", description: "Refund, privacy, terms and shipping", icon: ShieldCheck },
@@ -696,8 +696,7 @@ function CheckoutSettings({
 }) {
   return (
     <Section title="Checkout behavior" description="Decide what customers must provide and how paid orders are processed.">
-      <Toggle label="Allow guest checkout" checked={value.allowGuestCheckout} onChange={(checked) => onChange({ allowGuestCheckout: checked })} />
-      <Toggle label="Require customer account" checked={value.requireAccount} onChange={(checked) => onChange({ requireAccount: checked })} />
+      <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900 md:col-span-2">Guest checkout is always available. Shoppers can place orders without creating an account.</p>
       <Toggle label="Collect phone / WhatsApp" checked={value.collectPhone} onChange={(checked) => onChange({ collectPhone: checked })} />
       <Toggle label="Offer marketing opt-in" checked={value.marketingOptIn} onChange={(checked) => onChange({ marketingOptIn: checked })} />
       <Toggle label="Allow order notes" checked={value.allowOrderNotes} onChange={(checked) => onChange({ allowOrderNotes: checked })} />
@@ -967,8 +966,7 @@ function CustomerSettings({
   onChange: (patch: Partial<StoreSettingsData["customers"]>) => void;
 }) {
   return (
-    <Section title="Customer accounts" description="Control optional accounts and shopping conveniences without forcing account creation on every customer.">
-      <SelectField label="Account policy" value={value.accounts} options={["optional", "required", "disabled"]} onChange={(v) => onChange({ accounts: v as typeof value.accounts })} />
+    <Section title="Customer experience" description="These storefront conveniences do not require shopper accounts.">
       <Toggle label="Wishlist" checked={value.wishlistEnabled} onChange={(checked) => onChange({ wishlistEnabled: checked })} />
       <Toggle label="Recently viewed products" checked={value.recentlyViewedEnabled} onChange={(checked) => onChange({ recentlyViewedEnabled: checked })} />
       <Toggle label="Loyalty / rewards" checked={value.loyaltyEnabled} onChange={(checked) => onChange({ loyaltyEnabled: checked })} />

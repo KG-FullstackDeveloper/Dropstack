@@ -275,6 +275,67 @@ const MIGRATIONS = [
         .run();
     },
   },
+  {
+    version: "0007_global_checkout_reservations",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS checkout_assertions (
+        id TEXT PRIMARY KEY,
+        valid INTEGER NOT NULL CHECK (valid = 1)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_orders_confirmation_expiry
+        ON orders(reservation_expires_at, confirmed_at, reservation_released_at)`,
+    ],
+    migrate: async (database: D1Database) => {
+      const orderInfo = await database
+        .prepare("PRAGMA table_info(orders)")
+        .all<{ name: string }>();
+      const orderColumns = new Set((orderInfo.results ?? []).map((column) => column.name));
+      const orderAdditions: Array<[string, string]> = [
+        ["order_reference", "TEXT"],
+        ["confirmation_token_hash", "TEXT"],
+        ["reservation_expires_at", "TEXT"],
+        ["reservation_released_at", "TEXT"],
+        ["confirmed_at", "TEXT"],
+        ["email_sent", "INTEGER NOT NULL DEFAULT 0"],
+        ["email_claimed", "INTEGER NOT NULL DEFAULT 0"],
+        ["email_claimed_at", "TEXT"],
+        ["fulfillment_mode", "TEXT"],
+        ["payment_method", "TEXT"],
+        ["flutterwave_transaction_id", "TEXT"],
+        ["flutterwave_reference", "TEXT"],
+        ["shipping_policy_accepted_at", "TEXT"],
+      ];
+
+      for (const [name, definition] of orderAdditions) {
+        if (!orderColumns.has(name)) {
+          await database.prepare(`ALTER TABLE orders ADD COLUMN ${name} ${definition}`).run();
+        }
+      }
+
+      const itemInfo = await database
+        .prepare("PRAGMA table_info(order_items)")
+        .all<{ name: string }>();
+      const itemColumns = new Set((itemInfo.results ?? []).map((column) => column.name));
+      if (!itemColumns.has("reservation_stock_source")) {
+        await database
+          .prepare("ALTER TABLE order_items ADD COLUMN reservation_stock_source TEXT")
+          .run();
+      }
+    },
+  },
+  {
+    version: "0008_global_visitors_and_tracking",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS visitor_locations (
+        store_id TEXT NOT NULL, country TEXT NOT NULL, city TEXT NOT NULL, region TEXT NOT NULL,
+        latitude REAL NOT NULL, longitude REAL NOT NULL, visitors INTEGER NOT NULL DEFAULT 0,
+        last_seen_at TEXT NOT NULL, PRIMARY KEY (store_id, country, city, region)
+      )`,
+      `CREATE TABLE IF NOT EXISTS public_tracking_rate_limits (
+        key_hash TEXT PRIMARY KEY, window_started_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+      )`,
+    ],
+  },
 ];
 
 export async function ensureD1Schema(database: D1Database): Promise<void> {

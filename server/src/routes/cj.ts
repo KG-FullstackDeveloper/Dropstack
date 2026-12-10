@@ -1,7 +1,6 @@
 
 import { Hono } from "hono";
-
-const cj = new Hono();
+import type { Context, Env, MiddlewareHandler } from "hono";
 
 const CJ_API_BASE = "https://developers.cjdropshipping.com/api2.0/v1";
 
@@ -159,7 +158,7 @@ function collectMediaUrls(
   return [...new Set(urls)];
 }
 
-async function getCJAccessToken(): Promise<string> {
+async function getCJAccessToken(apiKeyValue: string | undefined): Promise<string> {
   if (
     cachedAccessToken &&
     Date.now() < tokenExpiresAt - 5 * 60 * 1000
@@ -167,7 +166,7 @@ async function getCJAccessToken(): Promise<string> {
     return cachedAccessToken;
   }
 
-  const apiKey = process.env.CJ_API_KEY?.trim();
+  const apiKey = apiKeyValue?.trim();
 
   if (!apiKey) {
     throw new Error("CJ_API_KEY is missing. Check server/.env.");
@@ -214,8 +213,9 @@ async function getCJAccessToken(): Promise<string> {
 async function cjRequest<T>(
   endpoint: string,
   options: RequestInit = {},
+  apiKey?: string,
 ): Promise<T> {
-  const token = await getCJAccessToken();
+  const token = await getCJAccessToken(apiKey);
 
   const response = await fetch(`${CJ_API_BASE}${endpoint}`, {
     ...options,
@@ -486,11 +486,14 @@ function normalizeInventoryRow(row: CJObject) {
 
 async function getVariantInventory(
   variantId: string,
+  apiKey?: string,
 ): Promise<ReturnType<typeof normalizeInventoryRow>[]> {
   const params = new URLSearchParams({ vid: variantId });
 
   const data = await cjRequest<unknown>(
     `/product/stock/queryByVid?${params.toString()}`,
+    {},
+    apiKey,
   );
 
   return extractInventoryRows(data)
@@ -498,11 +501,18 @@ async function getVariantInventory(
     .filter((row) => row.countryCode !== "");
 }
 
+export function createCJRouter<E extends Env = Env>(
+  apiKeyForRequest: (context: Context<E>) => string | undefined,
+  middleware?: MiddlewareHandler<E>,
+) {
+const cj = new Hono<E>();
+if (middleware) cj.use("*", middleware);
+
 // Report connection status without exposing credentials.
 cj.get("/status", (c) =>
   c.json({
     success: true,
-    configured: Boolean(process.env.CJ_API_KEY?.trim()),
+    configured: Boolean(apiKeyForRequest(c)?.trim()),
     provider: "CJdropshipping",
   }),
 );
@@ -512,6 +522,7 @@ cj.get("/status", (c) =>
 // the entire catalogue in one request.
 cj.get("/products", async (c) => {
   try {
+    const apiKey = apiKeyForRequest(c);
     const keyword = (c.req.query("keyword") || "").trim();
     const warehouse = normalizeWarehouse(c.req.query("warehouse"));
 
@@ -568,6 +579,8 @@ cj.get("/products", async (c) => {
 
     const data = await cjRequest<unknown>(
       `/product/listV2?${params.toString()}`,
+      {},
+      apiKey,
     );
 
     const normalized = extractProducts(data);
@@ -613,6 +626,7 @@ cj.get("/products", async (c) => {
 // the raw CJ response, variants, media, dimensions, and stock.
 cj.get("/products/:id", async (c) => {
   try {
+    const apiKey = apiKeyForRequest(c);
     const id = c.req.param("id").trim();
     const warehouse = normalizeWarehouse(c.req.query("warehouse"));
 
@@ -636,6 +650,7 @@ cj.get("/products/:id", async (c) => {
         method: "POST",
         body: JSON.stringify({ id }),
       },
+      apiKey,
     );
 
     const detail = isObject(data) ? data : {};
@@ -669,7 +684,7 @@ cj.get("/products/:id", async (c) => {
 
           if (variantId) {
             try {
-              inventory = await getVariantInventory(variantId);
+              inventory = await getVariantInventory(variantId, apiKey);
             } catch (error) {
               inventoryError =
                 error instanceof Error
@@ -917,4 +932,7 @@ cj.get("/products/:id", async (c) => {
   }
 });
 
-export default cj;
+return cj;
+}
+
+export default createCJRouter(() => undefined);

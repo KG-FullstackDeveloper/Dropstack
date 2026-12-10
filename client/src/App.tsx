@@ -52,7 +52,6 @@ function SEOManager() {
       path === "/merchant/login" ||
       path === "/nigeria-admin" ||
       path.startsWith("/nigeria-admin/") ||
-      path.startsWith("/customer/") ||
       path === "/workspaces" ||
       path === "/digital-products" ||
       path === "/affiliate";
@@ -146,10 +145,6 @@ function SEOManager() {
       title = "Product Details | MEO Store";
       description =
         "View product details and shopping information.";
-    } else if (path.startsWith("/customer/")) {
-      title = "Customer Account | MEO Commerce";
-      description =
-        "Manage your MEO Commerce customer account.";
     } else if (isAdminPage) {
       title = "Dashboard | MEO Commerce";
       description = "MEO Commerce account dashboard.";
@@ -205,8 +200,7 @@ function PlatformAssistant() {
   if (
     path === "/" ||
     path === "/merchant/login" ||
-    path === "/admin/login" ||
-    path.startsWith("/customer/")
+    path === "/admin/login"
   ) {
     return null;
   }
@@ -280,7 +274,7 @@ export default function App() {
           <Route
             path="/digital-products"
             element={
-              <ProtectedRoute allowCustomer loginPath="/">
+              <ProtectedRoute>
                 <WorkspaceLanding workspaceType="digital_products" />
               </ProtectedRoute>
             }
@@ -289,7 +283,7 @@ export default function App() {
           <Route
             path="/affiliate"
             element={
-              <ProtectedRoute allowCustomer loginPath="/">
+              <ProtectedRoute>
                 <WorkspaceLanding workspaceType="affiliate_marketing" />
               </ProtectedRoute>
             }

@@ -4,18 +4,16 @@ import type { WorkerEnvironment } from "./types";
 import {
   accountAuthMiddleware,
   workerAuthMiddleware,
-  customerAuthMiddleware,
 } from "./auth";
 
 const inventoryService = new Hono<WorkerEnvironment>();
 
-// GET /api/inventory — platform-owner inventory history.
+// GET /api/inventory — inventory history for the authenticated merchant.
 inventoryService.get("/", accountAuthMiddleware, async (c) => {
   try {
-    const role = String(c.get("adminRole") || "").toLowerCase();
     const customerId = c.get("customerId");
-    const result = role === "customer" && customerId
-      ? await c.env.DB.prepare(
+    if (!customerId) return c.json({ success: false, error: "Merchant authentication is required." }, 401);
+    const result = await c.env.DB.prepare(
           `SELECT im.* FROM inventory_movements im
            WHERE EXISTS (
              SELECT 1 FROM products p WHERE p.id=im.product_id AND (
@@ -24,13 +22,7 @@ inventoryService.get("/", accountAuthMiddleware, async (c) => {
                           WHERE sp.product_id=p.id AND s.owner_customer_id=?)
              )
            ) ORDER BY im.created_at DESC LIMIT 250`,
-        ).bind(customerId, customerId).all<Record<string, unknown>>()
-      : role === "platform_owner"
-        ? await c.env.DB.prepare(
-            `SELECT * FROM inventory_movements ORDER BY created_at DESC LIMIT 250`,
-          ).all<Record<string, unknown>>()
-        : null;
-    if (!result) return c.json({ success: false, error: "Inventory access is not available for this account." }, 403);
+        ).bind(customerId, customerId).all<Record<string, unknown>>();
 
     if (!result.success) {
       throw new Error(result.error || "Inventory query failed.");
@@ -50,7 +42,7 @@ inventoryService.get("/", accountAuthMiddleware, async (c) => {
 });
 
 // GET /api/inventory/mine — merchant inventory history.
-inventoryService.get("/mine", customerAuthMiddleware, async (c) => {
+inventoryService.get("/mine", accountAuthMiddleware, async (c) => {
   try {
     const customerId = c.get("customerId");
 

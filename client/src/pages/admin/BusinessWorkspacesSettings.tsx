@@ -24,7 +24,7 @@ import {
   type WorkspaceCatalogItem,
   type WorkspacePlan,
   type WorkspaceType,
-} from "../../services/customerApi";
+} from "../../services/workspaceApi";
 
 const businessRoutes: Record<WorkspaceType, string> = {
   dropship_meo: "/admin",

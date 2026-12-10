@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { WorkerEnvironment, ProductRecord } from "./types";
-import { accountAuthMiddleware, workerAuthMiddleware, customerAuthMiddleware } from "./auth";
+import { accountAuthMiddleware, workerAuthMiddleware } from "./auth";
 import { parseJson } from "./db";
 import { ensureOwnerStore } from "./stores-service";
 
@@ -241,7 +241,7 @@ productsService.get("/all", accountAuthMiddleware, async (c) => {
   try {
     const role = String(c.get("adminRole") || "").toLowerCase();
     const customerId = c.get("customerId");
-    const result = (role === "customer" || role === "store_owner") && customerId
+    const result = role === "store_owner" && customerId
       ? await c.env.DB.prepare(
           `SELECT DISTINCT p.* FROM products p
            WHERE EXISTS (
@@ -316,7 +316,7 @@ productsService.get("/admin/all", workerAuthMiddleware, async (c) => {
 });
 
 // GET /api/products/admin/mine — merchant's assigned store products.
-productsService.get("/admin/mine", customerAuthMiddleware, async (c) => {
+productsService.get("/admin/mine", accountAuthMiddleware, async (c) => {
   try {
     const customerId = c.get("customerId");
 
@@ -374,7 +374,7 @@ productsService.post("/", accountAuthMiddleware, async (c) => {
   try {
     const body = (await c.req.json()) as Record<string, unknown>;
     const role = String(c.get("adminRole") || "").toLowerCase();
-    if (role === "customer" || role === "store_owner") {
+    if (role === "store_owner") {
       const customerId = c.get("customerId");
       if (!customerId) return c.json({ success: false, error: "Merchant authentication is required." }, 401);
       await ensureOwnerStore(c, customerId);
@@ -565,7 +565,7 @@ productsService.patch("/:id", accountAuthMiddleware, async (c) => {
     if (!existing) {
       return c.json({ success: false, error: "Product not found." }, 404);
     }
-    if (role === "customer" || role === "store_owner") {
+    if (role === "store_owner") {
       const customerId = c.get("customerId");
       const owned = customerId ? await c.env.DB.prepare(
         `SELECT p.id FROM products p WHERE p.id=? AND (
@@ -707,7 +707,7 @@ productsService.patch("/:id", accountAuthMiddleware, async (c) => {
         ),
         Number(Boolean(body.active ?? existing.active ?? true)),
         new Date().toISOString(),
-        role === "customer" || role === "store_owner"
+        role === "store_owner"
           ? existing.store_id || null
           : nullableString(body.store_id) || existing.store_id || null,
         id,
@@ -752,7 +752,7 @@ productsService.delete("/:id", accountAuthMiddleware, async (c) => {
     const existing = await c.env.DB.prepare("SELECT id FROM products WHERE id=? LIMIT 1")
       .bind(id).first<{ id: string }>();
     if (!existing) return c.json({ success: false, error: "Product not found." }, 404);
-    if (role === "customer" || role === "store_owner") {
+    if (role === "store_owner") {
       const customerId = c.get("customerId");
       const owned = customerId ? await c.env.DB.prepare(
         `SELECT p.id FROM products p WHERE p.id=? AND (

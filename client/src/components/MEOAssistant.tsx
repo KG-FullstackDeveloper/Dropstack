@@ -15,11 +15,9 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
+import { API_URL } from "../config/api";
 
-const API_BASE = (import.meta.env.VITE_API_URL || window.location.origin)
-  .replace(/\/+$/, "")
-  .replace(/\/api$/i, "");
-const AI_ENDPOINT = `${API_BASE}/api/ai`;
+const AI_ENDPOINT = `${API_URL}/ai`;
 
 interface ChatMessage {
   id: string;

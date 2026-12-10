@@ -15,6 +15,11 @@ customersRoute.use("*", authMiddleware);
  */
 customersRoute.get("/", (c) => {
   try {
+    const owner = db
+      .prepare("SELECT id FROM platform_customers WHERE LOWER(email) = LOWER(?) LIMIT 1")
+      .get((c as any).get("adminEmail")) as { id: string } | undefined;
+    if (!owner) return c.json({ success: true, data: [] });
+
     const customers = db
       .prepare(
         `
@@ -24,6 +29,7 @@ customersRoute.get("/", (c) => {
             FROM orders AS latest
             WHERE LOWER(TRIM(latest.customer_email)) =
                   LOWER(TRIM(orders.customer_email))
+              AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id = ?)
             ORDER BY latest.created_at DESC
             LIMIT 1
           ) AS customer_email,
@@ -33,6 +39,7 @@ customersRoute.get("/", (c) => {
             FROM orders AS latest
             WHERE LOWER(TRIM(latest.customer_email)) =
                   LOWER(TRIM(orders.customer_email))
+              AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id = ?)
             ORDER BY latest.created_at DESC
             LIMIT 1
           ) AS customer_name,
@@ -42,6 +49,7 @@ customersRoute.get("/", (c) => {
             FROM orders AS latest
             WHERE LOWER(TRIM(latest.customer_email)) =
                   LOWER(TRIM(orders.customer_email))
+              AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id = ?)
             ORDER BY latest.created_at DESC
             LIMIT 1
           ) AS customer_phone,
@@ -51,6 +59,7 @@ customersRoute.get("/", (c) => {
             FROM orders AS latest
             WHERE LOWER(TRIM(latest.customer_email)) =
                   LOWER(TRIM(orders.customer_email))
+              AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id = ?)
             ORDER BY latest.created_at DESC
             LIMIT 1
           ) AS country,
@@ -60,6 +69,7 @@ customersRoute.get("/", (c) => {
             FROM orders AS latest
             WHERE LOWER(TRIM(latest.customer_email)) =
                   LOWER(TRIM(orders.customer_email))
+              AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id = ?)
             ORDER BY latest.created_at DESC
             LIMIT 1
           ) AS currency,
@@ -75,6 +85,7 @@ customersRoute.get("/", (c) => {
                   FROM orders AS latest
                   WHERE LOWER(TRIM(latest.customer_email)) =
                         LOWER(TRIM(orders.customer_email))
+                    AND latest.store_id IN (SELECT id FROM stores WHERE owner_customer_id = ?)
                   ORDER BY latest.created_at DESC
                   LIMIT 1
                 ), '')
@@ -88,14 +99,15 @@ customersRoute.get("/", (c) => {
 
         FROM orders
 
-        WHERE TRIM(COALESCE(customer_email, '')) != ''
+        WHERE store_id IN (SELECT id FROM stores WHERE owner_customer_id = ?)
+          AND TRIM(COALESCE(customer_email, '')) != ''
 
         GROUP BY LOWER(TRIM(customer_email))
 
         ORDER BY MAX(created_at) DESC
         `,
       )
-      .all();
+      .all(owner.id, owner.id, owner.id, owner.id, owner.id, owner.id, owner.id);
 
     return c.json({
       success: true,
@@ -112,117 +124,6 @@ customersRoute.get("/", (c) => {
       500,
     );
   }
-});
-
-customersRoute.get("/me", (c) => {
-  const customerId = ((c as any).get("customerId") ??
-    (c as any).get("adminId")) as string | undefined;
-
-  const customer = db
-    .prepare(
-      `SELECT id, name, email, company, plan, role, status, subscription_expires_at, store_limit, stores_used, created_at, updated_at
-       FROM platform_customers
-       WHERE id = ? LIMIT 1`,
-    )
-    .get(customerId) as
-    | {
-        id: string;
-        name: string;
-        email: string;
-        company: string | null;
-        plan: string | null;
-        role: string | null;
-        status: string | null;
-        subscription_expires_at: string | null;
-        store_limit: number;
-        stores_used: number;
-        created_at: string;
-        updated_at: string;
-      }
-    | undefined;
-
-  if (!customer) {
-    return c.json(
-      { success: false, error: "Customer account not found." },
-      404,
-    );
-  }
-
-  if ((customer.status || "active").toLowerCase() === "suspended") {
-    return c.json(
-      { success: false, error: "This account has been suspended." },
-      403,
-    );
-  }
-
-  return c.json({
-    success: true,
-    data: {
-      id: customer.id,
-      name: customer.name,
-      email: customer.email,
-      company: customer.company,
-      plan: customer.plan || "starter",
-      role: customer.role || "customer",
-      status: customer.status || "active",
-      subscriptionExpiresAt: customer.subscription_expires_at,
-      storeLimit: Number(customer.store_limit || 1),
-      storesUsed: Number(customer.stores_used || 0),
-      createdAt: customer.created_at,
-      updatedAt: customer.updated_at,
-    },
-  });
-});
-
-customersRoute.get("/dashboard", (c) => {
-  const customerId = ((c as any).get("customerId") ??
-    (c as any).get("adminId")) as string | undefined;
-
-  const customer = db
-    .prepare(
-      `SELECT id, name, email, company, plan, role, status, subscription_expires_at, store_limit, stores_used, created_at
-       FROM platform_customers
-       WHERE id = ? LIMIT 1`,
-    )
-    .get(customerId) as
-    | {
-        id: string;
-        name: string;
-        email: string;
-        company: string | null;
-        plan: string | null;
-        role: string | null;
-        status: string | null;
-        subscription_expires_at: string | null;
-        store_limit: number;
-        stores_used: number;
-        created_at: string;
-      }
-    | undefined;
-
-  if (!customer) {
-    return c.json(
-      { success: false, error: "Customer account not found." },
-      404,
-    );
-  }
-
-  return c.json({
-    success: true,
-    data: {
-      id: customer.id,
-      name: customer.name,
-      email: customer.email,
-      company: customer.company,
-      plan: customer.plan || "starter",
-      role: customer.role || "customer",
-      status: customer.status || "active",
-      subscriptionExpiresAt: customer.subscription_expires_at,
-      storeLimit: Number(customer.store_limit || 1),
-      storesUsed: Number(customer.stores_used || 0),
-      createdAt: customer.created_at,
-    },
-  });
 });
 
 export default customersRoute;

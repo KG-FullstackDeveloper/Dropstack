@@ -4,11 +4,10 @@ import jwt from "jsonwebtoken";
 
 import { verifyWorkerToken } from "../src/worker/auth";
 
-test("Worker auth accepts Node-issued JWTs with id/sub claim compatibility", async () => {
+test("Worker verifies Node-signed JWTs using the canonical subject claim", async () => {
   const secret = "1234567890abcdefghijklmnopqrstuvwxyz";
   const token = jwt.sign(
     {
-      id: "admin_123",
       sub: "admin_123",
       email: "owner@example.com",
       name: "Owner",
@@ -22,6 +21,5 @@ test("Worker auth accepts Node-issued JWTs with id/sub claim compatibility", asy
 
   assert.ok(payload, "JWT should verify successfully");
   assert.equal(payload?.sub, "admin_123");
-  assert.equal(payload?.id, "admin_123");
   assert.equal(payload?.role, "platform_owner");
 });
