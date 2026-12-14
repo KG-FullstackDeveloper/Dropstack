@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { apiGet, getAdminProducts } from "../../services/adminApi";
+import { getAdminOrders, getAdminProducts } from "../../services/adminApi";
 import type { Product } from "../../types/product";
 
 type OrderStatus =
@@ -202,7 +202,7 @@ export default function FulfillmentCenter() {
       setError("");
 
       const [orderResult, productResult] = await Promise.all([
-        apiGet<AdminOrder[]>("/admin/orders"),
+        getAdminOrders(),
         getAdminProducts(),
       ]);
 

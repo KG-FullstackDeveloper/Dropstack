@@ -336,6 +336,50 @@ const MIGRATIONS = [
       )`,
     ],
   },
+  {
+    version: "0009_link_unambiguous_empty_default_store",
+    statements: [
+      // Older D1 imports may have the migration-created default store but no
+      // merchant owner. Link only the empty seed store, and only when exactly
+      // one active merchant has a valid dropship workspace. Never reassign a
+      // populated, differently named, or already-owned store.
+      `UPDATE stores
+       SET owner_customer_id = (
+         SELECT pc.id
+         FROM admin_users au
+         INNER JOIN platform_customers pc
+           ON LOWER(TRIM(pc.email)) = LOWER(TRIM(au.email))
+         INNER JOIN account_workspaces aw
+           ON aw.owner_customer_id = pc.id
+          AND aw.workspace_type = 'dropship_meo'
+          AND aw.status = 'active'
+         WHERE LOWER(TRIM(COALESCE(au.role, 'store_owner'))) = 'store_owner'
+           AND LOWER(TRIM(COALESCE(pc.role, 'customer'))) = 'customer'
+           AND LOWER(TRIM(COALESCE(pc.status, ''))) = 'active'
+         LIMIT 1
+       )
+       WHERE id = 'default'
+         AND slug = 'meo-store'
+         AND name = 'MEO Store'
+         AND (owner_customer_id IS NULL OR TRIM(owner_customer_id) = '')
+         AND NOT EXISTS (SELECT 1 FROM products WHERE store_id = 'default')
+         AND NOT EXISTS (SELECT 1 FROM store_products WHERE store_id = 'default')
+         AND NOT EXISTS (SELECT 1 FROM orders WHERE store_id = 'default')
+         AND (
+           SELECT COUNT(DISTINCT pc.id)
+           FROM admin_users au
+           INNER JOIN platform_customers pc
+             ON LOWER(TRIM(pc.email)) = LOWER(TRIM(au.email))
+           INNER JOIN account_workspaces aw
+             ON aw.owner_customer_id = pc.id
+            AND aw.workspace_type = 'dropship_meo'
+            AND aw.status = 'active'
+           WHERE LOWER(TRIM(COALESCE(au.role, 'store_owner'))) = 'store_owner'
+             AND LOWER(TRIM(COALESCE(pc.role, 'customer'))) = 'customer'
+             AND LOWER(TRIM(COALESCE(pc.status, ''))) = 'active'
+         ) = 1`,
+    ],
+  },
 ];
 
 export async function ensureD1Schema(database: D1Database): Promise<void> {
@@ -351,6 +395,40 @@ export async function ensureD1Schema(database: D1Database): Promise<void> {
         `CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`,
       )
       .run();
+  }
+
+  // A prior SQLite-to-D1 import can carry a migration ledger entry without
+  // having copied every table from the recorded baseline. Later migrations
+  // depend on those tables, so restore any missing baseline objects with the
+  // idempotent CREATE TABLE/INDEX IF NOT EXISTS statements before proceeding.
+  const coreMigration = MIGRATIONS[0];
+  const coreWasRecorded = await database
+    .prepare("SELECT 1 FROM schema_migrations WHERE version = ? LIMIT 1")
+    .bind(coreMigration.version)
+    .first<{ 1: number }>();
+
+  if (coreWasRecorded) {
+    const tableResult = await database
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all<{ name: string }>();
+    const existingTables = new Set(
+      (tableResult.results ?? []).map((table) => table.name),
+    );
+    const missingCoreTables = coreMigration.statements.some((statement) => {
+      const tableName = statement.match(
+        /^CREATE TABLE IF NOT EXISTS\s+([\w]+)/i,
+      )?.[1];
+      return Boolean(tableName && !existingTables.has(tableName));
+    });
+
+    if (missingCoreTables) {
+      console.warn(
+        "D1 core migration is recorded but baseline tables are missing; restoring idempotent core schema objects.",
+      );
+      for (const statement of coreMigration.statements) {
+        await database.prepare(statement).run();
+      }
+    }
   }
 
   for (const migration of MIGRATIONS) {

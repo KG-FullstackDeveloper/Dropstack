@@ -172,9 +172,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!result.token || normalizeRole(result.admin?.role) !== "store_owner") {
         throw new Error("The server did not return a valid merchant session.");
       }
+
+      // The login/signup payload is provisional. Do not persist or expose its
+      // token until the Worker confirms the merchant account and workspace via
+      // the same protected endpoint used during a page refresh.
+      const verifiedAdmin = await getMe(result.token);
+      if (generation !== requestGeneration.current) return;
+      if (
+        normalizeRole(verifiedAdmin.role) !== "store_owner" ||
+        verifiedAdmin.id !== result.admin.id ||
+        verifiedAdmin.email.trim().toLowerCase() !== result.admin.email.trim().toLowerCase()
+      ) {
+        throw new Error("The Worker could not verify this merchant workspace.");
+      }
+
       localStorage.setItem(MERCHANT_TOKEN_KEY, result.token);
       verifiedSessionToken.current = result.token;
-      setAdmin({ ...result.admin, role: "store_owner" });
+      setAdmin({ ...verifiedAdmin, role: "store_owner" });
     } catch (error) {
       if (generation !== requestGeneration.current) return;
       throw error;

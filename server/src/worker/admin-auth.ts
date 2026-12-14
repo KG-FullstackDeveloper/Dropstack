@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import type { Context } from "hono";
 import type { WorkerEnvironment, AdminRecord } from "./types";
-import { createWorkerToken } from "./auth";
+import { createWorkerToken, findMerchantWorkspaceCustomer } from "./auth";
 
 export async function loginAdmin(c: Context<WorkerEnvironment>) {
   try {
@@ -51,6 +51,17 @@ export async function loginAdmin(c: Context<WorkerEnvironment>) {
     ) {
       return c.json(
         { success: false, error: "Merchant access required." },
+        403,
+      );
+    }
+
+    const workspaceCustomer = await findMerchantWorkspaceCustomer(
+      c.env.DB,
+      admin.email,
+    );
+    if (!workspaceCustomer) {
+      return c.json(
+        { success: false, error: "Merchant workspace is not linked to this account." },
         403,
       );
     }
@@ -294,6 +305,17 @@ export async function signupAdmin(c: Context<WorkerEnvironment>) {
     const results = await c.env.DB.batch(statements);
     if (results.some((result) => !result.success)) {
       throw new Error("Merchant account could not be created.");
+    }
+
+    const workspaceCustomer = await findMerchantWorkspaceCustomer(
+      c.env.DB,
+      email,
+    );
+    if (!workspaceCustomer || workspaceCustomer.id !== customerId) {
+      return c.json(
+        { success: false, error: "Merchant workspace setup could not be verified." },
+        503,
+      );
     }
 
     const token = await createWorkerToken(

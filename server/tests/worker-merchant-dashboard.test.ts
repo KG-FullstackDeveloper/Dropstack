@@ -152,6 +152,13 @@ test("merchant auth, store access, content, and discounts are owner-scoped", asy
     );
   sqlite
     .prepare(
+      `INSERT INTO account_workspaces
+       (id, owner_customer_id, workspace_type, display_name, status, created_at, updated_at)
+       VALUES (?, ?, 'dropship_meo', 'Legacy Store Workspace', 'active', ?, ?)`
+    )
+    .run("workspace_legacy_owner", "customer_legacy_owner", now, now);
+  sqlite
+    .prepare(
       `INSERT INTO stores
        (id, name, slug, status, created_at, updated_at, owner_customer_id)
        VALUES (?, ?, ?, 'Active', ?, ?, ?)`,
@@ -175,6 +182,46 @@ test("merchant auth, store access, content, and discounts are owner-scoped", asy
   };
   assert.equal(legacyLoginBody.data.admin.role, "store_owner");
   assert.notEqual(legacyLoginBody.data.admin.id, "customer_legacy_owner");
+
+  sqlite
+    .prepare(
+      `INSERT INTO admin_users
+       (id, email, password_hash, name, role, two_factor_enabled, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'store_owner', 0, ?, ?)`
+    )
+    .run(
+      "admin_without_workspace",
+      "no-workspace@example.test",
+      legacyPasswordHash,
+      "Unlinked Merchant",
+      now,
+      now,
+    );
+  sqlite
+    .prepare(
+      `INSERT INTO platform_customers
+       (id, name, email, password_hash, plan, role, status, store_limit,
+        stores_used, current_workspace_type, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'starter', 'customer', 'active', 1, 0,
+               'dropship_meo', ?, ?)`
+    )
+    .run(
+      "customer_without_workspace",
+      "Unlinked Merchant",
+      "no-workspace@example.test",
+      legacyPasswordHash,
+      now,
+      now,
+    );
+  const unlinkedLogin = await request("/api/auth/login", {
+    method: "POST",
+    body: { email: "no-workspace@example.test", password },
+  });
+  assert.equal(unlinkedLogin.status, 403);
+  const unlinkedBody = (await unlinkedLogin.json()) as {
+    data?: { token?: string };
+  };
+  assert.equal(unlinkedBody.data?.token, undefined);
 
   const publicStore = await request("/api/stores/public/legacy-store");
   assert.equal(publicStore.status, 200);

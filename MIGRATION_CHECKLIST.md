@@ -45,13 +45,29 @@ specific features are outside this migration.
    referral tracking, commissions and payout tools are not built. This is a
    real retained feature gap; implement and verify the required Global affiliate
    flows before claiming feature parity.
-4. **Staging validation:** staging D1 has not yet been exercised against the
-   current Worker version. Use `server/wrangler.worker.toml` and its staging D1
-   only. Exercise signup/login, tenant isolation, checkout concurrency and
-   expiry, order confirmation, orders, inventory, customers, analytics,
-   suppliers, discounts, media uploads, and email delivery. The current staging
-   deployment is stale; do not use the production config.
-5. **Deployment config/docs:** set the real Worker origin in Cloudflare Pages
+4. **Staging validation:** current Worker is deployed to the staging Worker
+   (version `27b6cbc0-327d-4cd1-81ed-ec9585f1b1eb`) with staging D1 only. Staging
+   health returns 200. A unique staging merchant signup and authenticated
+   `/auth/me`, `/analytics`, `/business-health`, and `/orders` requests all
+   succeeded. A staging login, repeated `/auth/me` session restoration, and
+   protected API access also succeeded; omitting the token after logout was
+   simulated returns 401. An account without an active dropship workspace is
+   rejected before token issuance in the backend regression test.
+   The first staging smoke test exposed a migration-ledger mismatch: `0001_core`
+   was recorded while required baseline tables were absent. The Worker now
+   repairs missing baseline objects with idempotent `CREATE ... IF NOT EXISTS`
+   statements; a regression test covers this case. Still exercise checkout
+   concurrency/expiry, confirmation, inventory, customers, suppliers, discounts,
+   media uploads, and email delivery on staging.
+5. **Production deployment status:** the production Worker was deployed with
+   the verified dashboard route/schema fixes (version
+   `00e0165d-3def-4984-9df6-5fb09127a428`); its health endpoint returns 200 and
+   D1 connected. Pages was deployed to `dropstack-global.pages.dev`; `/admin`
+   returns 200, the supplier screen chunk returns 200, and the deployed client
+   uses `/orders` rather than `/admin/orders`. The separate AuthContext and
+   workspace-auth gate changes are staged and verified but have not been
+   deployed to production, per the user's instruction.
+6. **Deployment config/docs:** set the real Worker origin in Cloudflare Pages
    `VITE_API_URL`; configure Worker secrets (JWT, Cloudinary, and email provider)
    and `CLIENT_URL`. Keep Node during this verification; remove it only after
    parity and data-preservation sign-off.

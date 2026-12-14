@@ -178,8 +178,12 @@ function getToken(): string | null {
   return localStorage.getItem("merchant_token");
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  tokenOverride?: string,
+): Promise<T> {
+  const token = tokenOverride ?? getToken();
   const headers = new Headers(options.headers);
 
   if (
@@ -362,8 +366,8 @@ export async function logout(): Promise<void> {
   window.dispatchEvent(new Event("meo:merchant-auth-changed"));
 }
 
-export async function getMe(): Promise<AdminUser> {
-  return request<AdminUser>("/auth/me", { method: "GET" });
+export async function getMe(token?: string): Promise<AdminUser> {
+  return request<AdminUser>("/auth/me", { method: "GET" }, token);
 }
 
 // Keep the existing /auth/me endpoint and expose the name

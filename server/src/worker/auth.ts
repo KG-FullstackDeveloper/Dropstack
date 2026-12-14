@@ -1,5 +1,6 @@
 
 import type { Context, MiddlewareHandler } from "hono";
+import type { D1Database } from "./types";
 import type { WorkerEnvironment } from "./types";
 
 interface JwtPayload {
@@ -52,21 +53,24 @@ async function importSigningKey(secret: string): Promise<CryptoKey> {
   );
 }
 
-async function setMerchantCustomerId(
-  c: Context<WorkerEnvironment>,
+export async function findMerchantWorkspaceCustomer(
+  database: D1Database,
   email: string,
-): Promise<void> {
-  const customer = await c.env.DB.prepare(
-    `SELECT id FROM platform_customers
-     WHERE LOWER(email) = ?
+): Promise<{ id: string } | null> {
+  return database.prepare(
+    `SELECT pc.id
+     FROM platform_customers pc
+     INNER JOIN account_workspaces aw
+       ON aw.owner_customer_id = pc.id
+      AND aw.workspace_type = 'dropship_meo'
+      AND aw.status = 'active'
+     WHERE LOWER(pc.email) = ?
+       AND LOWER(COALESCE(pc.role, 'customer')) = 'customer'
+       AND LOWER(COALESCE(pc.status, '')) = 'active'
      LIMIT 1`,
   )
     .bind(email.trim().toLowerCase())
     .first<{ id: string }>();
-
-  if (customer) {
-    c.set("customerId", customer.id);
-  }
 }
 
 export async function createWorkerToken(
@@ -254,13 +258,17 @@ export const workerAuthMiddleware: MiddlewareHandler<
   c.set("adminEmail", admin.email);
   c.set("adminName", admin.name ?? payload.name ?? admin.email.split("@")[0]);
   c.set("adminRole", role);
-  await setMerchantCustomerId(c, admin.email);
-  if (!c.get("customerId")) {
+  const workspaceCustomer = await findMerchantWorkspaceCustomer(
+    c.env.DB,
+    admin.email,
+  );
+  if (!workspaceCustomer) {
     return c.json(
       { success: false, error: "Merchant workspace is not linked to this account." },
       403,
     );
   }
+  c.set("customerId", workspaceCustomer.id);
 
   await next();
 };
