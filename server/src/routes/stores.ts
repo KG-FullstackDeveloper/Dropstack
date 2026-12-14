@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import { db } from "../database/db";
-import { authMiddleware } from "../middleware/auth";
+import { authMiddleware, type AuthVariables } from "../middleware/auth";
 
-const stores = new Hono();
+const stores = new Hono<{ Variables: AuthVariables }>();
 
 type StoreRow = {
   id: string;

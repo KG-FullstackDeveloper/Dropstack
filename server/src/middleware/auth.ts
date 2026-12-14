@@ -6,6 +6,7 @@ export interface AuthVariables {
   adminEmail: string;
   adminName: string;
   adminRole: string;
+  customerId?: string;
 }
 
 interface AdminJwtPayload {
@@ -76,4 +77,3 @@ export const authMiddleware: MiddlewareHandler<{
     );
   }
 };
-

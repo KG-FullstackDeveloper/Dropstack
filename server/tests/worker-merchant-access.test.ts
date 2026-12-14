@@ -12,6 +12,17 @@ class Statement {
   bind(...values: unknown[]) { this.values = values; return this; }
   async first<T>() {
     const sql = this.sql.toLowerCase();
+    if (sql.includes("from admin_users")) {
+      return {
+        id: "merchant-1",
+        email: "merchant@example.invalid",
+        name: "Merchant",
+        role: "store_owner",
+      } as T;
+    }
+    if (sql.includes("from platform_customers pc")) {
+      return { id: "merchant-customer" } as T;
+    }
     if (sql.includes("from stores where owner_customer_id")) {
       return { id: "merchant-store" } as T;
     }
@@ -44,7 +55,7 @@ const db = {
 test("Worker merchant /store/mine is not shadowed by the CEO store-id route", async () => {
   const token = await createWorkerToken({
     id: "merchant-1", sub: "merchant-1", email: "merchant@example.invalid",
-    name: "Merchant", role: "customer",
+    name: "Merchant", role: "store_owner",
   }, secret);
 
   const response = await storeConfigService.fetch(
