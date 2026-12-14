@@ -19,6 +19,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import DashboardPageShell from "../../components/dasboard/DashboardPageShell";
 import GlobalDataReset from "../../components/settings/GlobalDataReset";
+import BusinessWorkspacesSettings from "./BusinessWorkspacesSettings";
 import type {
   DashboardSettingsData,
   SettingsSection,
@@ -380,6 +381,8 @@ export default function AdvancedSettings({
 
   const renderContent = () => {
     switch (activeSection) {
+      case "Businesses":
+        return <BusinessWorkspacesSettings />;
       case "General":
         return (
           <>

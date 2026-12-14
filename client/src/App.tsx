@@ -258,6 +258,14 @@ export default function App() {
             path="/merchant/login"
             element={<AdminLogin />}
           />
+          <Route
+            path="/admin/legacy-login"
+            element={<AdminLogin authMode="legacyAdmin" />}
+          />
+          <Route
+            path="/platform-owner/login"
+            element={<AdminLogin authMode="platformOwner" />}
+          />
 
           {/* Legacy sign-in URLs now lead to merchant authentication. */}
           <Route path="/admin/login" element={<Navigate to="/merchant/login" replace />} />
@@ -318,7 +326,7 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-{/* Nigeria workspace remains separate */}
+          {/* Nigeria workspace remains separate */}
           <Route
             path="/nigeria-admin"
             element={

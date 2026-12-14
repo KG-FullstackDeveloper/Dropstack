@@ -204,7 +204,7 @@ const MIGRATIONS = [
         (id, workspace_type, plan_code, display_name, price_ngn_minor, price_usd_minor, billing_interval, platform_fee_bps, entitlements_json, is_active, sort_order, created_at, updated_at)
        VALUES
         ('plan_dropship_free', 'dropship_meo', 'free', 'Free', 0, 0, 'monthly', 0,
-          '{"can_publish_store":false,"max_draft_products":6,"max_active_products":0,"max_live_stores":0,"max_total_stores":1,"max_staff_members":1,"max_affiliates_per_store":0,"max_r2_bytes":26214400,"custom_domain":false}', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+          '{"can_publish_store":false,"max_draft_products":6,"max_active_products":0,"max_live_stores":0,"max_total_stores":1,"max_staff_members":0,"max_affiliates_per_store":0,"max_r2_bytes":26214400,"custom_domain":false}', 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
         ('plan_dropship_lite', 'dropship_meo', 'lite', 'Lite', NULL, 1499, 'monthly', 250,
           '{"can_publish_store":true,"max_draft_products":6,"max_active_products":6,"max_live_stores":1,"max_total_stores":1,"max_staff_members":1,"max_affiliates_per_store":3,"max_r2_bytes":262144000,"custom_domain":true,"supplier_directory":true,"profit_expense_analytics":true}', 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
         ('plan_dropship_growth', 'dropship_meo', 'growth', 'Growth', NULL, 2599, 'monthly', 150,
@@ -379,6 +379,35 @@ const MIGRATIONS = [
              AND LOWER(TRIM(COALESCE(pc.status, ''))) = 'active'
          ) = 1`,
     ],
+  },
+  {
+    version: "0010_merchant_support_and_entitlements",
+    statements: [
+      `UPDATE workspace_plan_catalog SET entitlements_json =
+        '{"can_publish_store":false,"max_draft_products":6,"max_active_products":0,"max_live_stores":0,"max_total_stores":1,"max_staff_members":0,"max_affiliates_per_store":0,"max_r2_bytes":26214400,"custom_domain":false}'
+       WHERE id = 'plan_dropship_free'`,
+      `UPDATE workspace_plan_catalog SET platform_fee_bps = 500, entitlements_json =
+        '{"can_publish_store":true,"can_sell":true,"max_live_products":6,"max_file_bytes":26214400,"max_live_stores":1,"max_staff_members":0,"max_affiliates_per_store":0,"custom_domain":false,"dropstack_branding":true,"download_delivery":true,"read_only_delivery":false,"secure_expiring_downloads":false,"order_bumps":false,"course_modules":false,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}'
+       WHERE id = 'plan_digital_free'`,
+      `UPDATE workspace_plan_catalog SET entitlements_json =
+        '{"can_publish_store":true,"can_sell":true,"max_live_products":15,"max_file_bytes":262144000,"max_live_stores":1,"max_staff_members":1,"max_affiliates_per_store":3,"custom_domain":true,"dropstack_branding":false,"download_delivery":true,"read_only_delivery":true,"secure_expiring_downloads":true,"order_bumps":true,"course_modules":false,"minimum_product_price_ngn_minor":100000,"minimum_product_price_usd_minor":300}'
+       WHERE id = 'plan_digital_lite'`,
+    ],
+    migrate: async (database: D1Database) => {
+      const info = await database
+        .prepare("PRAGMA table_info(support_messages)")
+        .all<{ name: string }>();
+      const columns = new Set((info.results ?? []).map((column) => column.name));
+      if (!columns.has("store_id")) {
+        await database.prepare("ALTER TABLE support_messages ADD COLUMN store_id TEXT").run();
+      }
+      if (!columns.has("workspace_id")) {
+        await database.prepare("ALTER TABLE support_messages ADD COLUMN workspace_id TEXT").run();
+      }
+      await database
+        .prepare("CREATE INDEX IF NOT EXISTS idx_support_messages_store ON support_messages(store_id, created_at)")
+        .run();
+    },
   },
 ];
 

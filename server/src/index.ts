@@ -14,6 +14,7 @@ import checkout from "./routes/checkout";
 import admin from "./routes/admin";
 import store from "./routes/store";
 import stores from "./routes/stores";
+import support from "./routes/support";
 import analytics from "./routes/analytics";
 import visitors from "./routes/visitors";
 import businessHealth from "./routes/businessHealth";
@@ -190,6 +191,7 @@ app.route("/api/store", store);
  */
 app.route("/api/stores", stores);
 app.route("/api/stores/", stores);
+app.route("/api/support", support);
 
 app.route("/api/analytics", analytics);
 app.route("/api/business-health", businessHealth);

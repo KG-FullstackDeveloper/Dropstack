@@ -190,6 +190,54 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: "0003_merchant_support_scoping",
+    up(database) {
+      database.exec(`CREATE TABLE IF NOT EXISTS support_messages (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        message TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'new',
+        created_at TEXT NOT NULL
+      )`);
+      const supportColumns = new Set(
+        (database.prepare("PRAGMA table_info(support_messages)").all() as Array<{ name: string }>).map(
+          (column) => column.name,
+        ),
+      );
+      if (!supportColumns.has("store_id")) {
+        database.exec("ALTER TABLE support_messages ADD COLUMN store_id TEXT");
+      }
+      if (!supportColumns.has("workspace_id")) {
+        database.exec("ALTER TABLE support_messages ADD COLUMN workspace_id TEXT");
+      }
+
+      const storeColumns = new Set(
+        (database.prepare("PRAGMA table_info(stores)").all() as Array<{ name: string }>).map(
+          (column) => column.name,
+        ),
+      );
+      if (!storeColumns.has("owner_customer_id")) {
+        database.exec("ALTER TABLE stores ADD COLUMN owner_customer_id TEXT");
+      }
+      if (!storeColumns.has("workspace_id")) {
+        database.exec("ALTER TABLE stores ADD COLUMN workspace_id TEXT");
+      }
+
+      database.exec(`
+        CREATE INDEX IF NOT EXISTS idx_support_messages_store
+          ON support_messages(store_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_support_messages_workspace
+          ON support_messages(workspace_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_stores_owner_customer
+          ON stores(owner_customer_id);
+        CREATE INDEX IF NOT EXISTS idx_stores_workspace
+          ON stores(workspace_id);
+      `);
+    },
+  },
 ];
 
 export function runSqliteMigrations(database: SqliteDatabase): void {

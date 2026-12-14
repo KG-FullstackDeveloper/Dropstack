@@ -81,6 +81,11 @@ const settingsNavigation: Array<{
   description: string;
 }> = [
   {
+    id: "Businesses",
+    label: "My Businesses",
+    description: "Activate and open independent business workspaces",
+  },
+  {
     id: "General",
     label: "General",
     description: "Store information and preferences",

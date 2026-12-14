@@ -15,6 +15,26 @@ import { authMiddleware } from "../middleware/auth";
 
 const products = new Hono();
 
+function accountRole(c: any): string {
+  return String(c.get("adminRole") || "store_owner").trim().toLowerCase();
+}
+
+function canManageProduct(c: any, productId: string): boolean {
+  const role = accountRole(c);
+  if (role === "platform_owner") return true;
+  if (role === "customer") {
+    const customerId = String(c.get("customerId") || "").trim();
+    return Boolean(customerId && db.prepare(`
+      SELECT 1 FROM products p
+      INNER JOIN stores s ON s.id = p.store_id
+      WHERE p.id = ? AND s.owner_customer_id = ? LIMIT 1
+    `).get(productId, customerId));
+  }
+  return Boolean(db.prepare(
+    "SELECT 1 FROM products WHERE id = ? AND store_id IS NULL LIMIT 1",
+  ).get(productId));
+}
+
 function isPublicGlobalProduct(product: Product): boolean {
   if ("store_id" in product && product.store_id) return false;
 
@@ -655,7 +675,18 @@ products.get("/", async (c) => {
 
 products.get("/all", authMiddleware, async (c) => {
   try {
-    const items = await getAllProducts();
+    const allItems = await getAllProducts();
+    const role = accountRole(c);
+    const customerId = String(c.get("customerId") || "").trim();
+    const permittedIds = role === "customer"
+      ? new Set((db.prepare(`SELECT p.id FROM products p INNER JOIN stores s ON s.id = p.store_id
+          WHERE s.owner_customer_id = ?`).all(customerId) as Array<{ id: string }>).map((row) => row.id))
+      : null;
+    const items = role === "platform_owner"
+      ? allItems
+      : role === "customer"
+        ? allItems.filter((item) => permittedIds?.has(item.id))
+        : allItems.filter((item) => !("store_id" in item) || !item.store_id);
 
     return c.json({
       success: true,
@@ -890,6 +921,19 @@ products.post("/", authMiddleware, async (c) => {
 
     const saved = await insertProduct(product);
 
+    if (accountRole(c) === "customer") {
+      const customerId = String(c.get("customerId") || "").trim();
+      const ownedStore = db.prepare(
+        "SELECT id FROM stores WHERE owner_customer_id = ? ORDER BY datetime(created_at) ASC LIMIT 1",
+      ).get(customerId) as { id: string } | undefined;
+      if (!ownedStore) {
+        await deleteProductRecord(saved.id);
+        return c.json({ success: false, error: "Activate your Dropshipping workspace and open Store Management first." }, 403);
+      }
+      db.prepare("UPDATE products SET store_id = ? WHERE id = ?").run(ownedStore.id, saved.id);
+      saved.store_id = ownedStore.id;
+    }
+
     // Save CJ gallery, video and specification metadata when supplied.
     saveExtendedMetadata(saved.id, body);
 
@@ -925,7 +969,7 @@ products.patch("/:id", authMiddleware, async (c) => {
   try {
     const existing = await getProductById(id);
 
-    if (!existing) {
+    if (!existing || !canManageProduct(c, id)) {
       return c.json(
         {
           success: false,
@@ -1101,7 +1145,7 @@ products.delete("/:id", authMiddleware, async (c) => {
   try {
     const existing = await getProductById(id);
 
-    if (!existing) {
+    if (!existing || !canManageProduct(c, id)) {
       return c.json(
         {
           success: false,

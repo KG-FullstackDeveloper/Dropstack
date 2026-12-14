@@ -1057,3 +1057,44 @@ export async function getCJStatus(): Promise<{
   }>("/cj/status");
 }
 
+/* -------------------------------------------------------------------------- */
+/* Support inbox                                                              */
+/* -------------------------------------------------------------------------- */
+
+export interface SupportMessage {
+  id: string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  status: "new" | "in_review" | "resolved";
+  created_at: string;
+}
+
+export async function getSupportMessages(): Promise<SupportMessage[]> {
+  const result = await request<{ success?: boolean; data?: SupportMessage[] }>(
+    "/support/messages",
+    { method: "GET" },
+  );
+
+  return result.data ?? [];
+}
+
+export async function updateSupportMessageStatus(
+  id: string,
+  status: SupportMessage["status"],
+): Promise<SupportMessage> {
+  const result = await request<{ success?: boolean; data?: SupportMessage }>(
+    "/support/messages/" + encodeURIComponent(id),
+    {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    },
+  );
+
+  if (!result.data) {
+    throw new Error("The server did not return the updated message.");
+  }
+
+  return result.data;
+}

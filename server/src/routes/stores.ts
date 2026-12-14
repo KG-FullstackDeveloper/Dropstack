@@ -63,6 +63,56 @@ const getStore = (id: string): StoreRow | undefined =>
     )
     .get(id) as StoreRow | undefined;
 
+function accountRole(c: any): string {
+  return String(c.get("adminRole") || "store_owner").trim().toLowerCase();
+}
+
+function canAccessStore(c: any, storeId: string): boolean {
+  const role = accountRole(c);
+  if (role === "platform_owner") return true;
+  if (role === "customer") {
+    const customerId = String(c.get("customerId") || "").trim();
+    return Boolean(customerId && db.prepare(
+      "SELECT 1 FROM stores WHERE id = ? AND owner_customer_id = ? LIMIT 1",
+    ).get(storeId, customerId));
+  }
+
+  // Existing administrator accounts retain access to legacy, unowned MEO data.
+  return Boolean(db.prepare(
+    "SELECT 1 FROM stores WHERE id = ? AND owner_customer_id IS NULL LIMIT 1",
+  ).get(storeId));
+}
+
+function ensureCustomerStore(c: any): void {
+  if (accountRole(c) !== "customer") return;
+  const customerId = String(c.get("customerId") || "").trim();
+  if (!customerId) return;
+  if (db.prepare("SELECT 1 FROM stores WHERE owner_customer_id = ? LIMIT 1").get(customerId)) return;
+
+  const workspace = db.prepare(`SELECT id FROM account_workspaces
+    WHERE owner_customer_id = ? AND workspace_type = 'dropship_meo' AND status = 'active'
+    LIMIT 1`).get(customerId) as { id: string } | undefined;
+  if (!workspace) return;
+  const owner = db.prepare("SELECT name, company FROM platform_customers WHERE id = ? LIMIT 1")
+    .get(customerId) as { name: string; company: string | null } | undefined;
+  const name = (owner?.company || `${owner?.name || "My"} Store`).trim().slice(0, 120);
+  const id = `store_${randomUUID()}`;
+  const slug = `${slugify(name) || "my-store"}-${randomUUID().slice(0, 6)}`;
+  const now = new Date().toISOString();
+
+  db.transaction(() => {
+    db.prepare(`INSERT INTO stores
+      (id, name, slug, niche, status, created_at, updated_at, owner_customer_id, workspace_id)
+      VALUES (?, ?, ?, 'General', 'Draft', ?, ?, ?, ?)`)
+      .run(id, name, slug, now, now, customerId, workspace.id);
+    db.prepare(`INSERT OR IGNORE INTO store_config
+      (id, name, description, theme_id, navigation, settings,
+       primary_color, accent_color, font_family, updated_at)
+      VALUES (?, ?, ?, 'meo-default', '[]', '{}', '#0f172a', '#3b82f6', 'Inter', ?)`)
+      .run(id, name, `${name} storefront`, now);
+  })();
+}
+
 /*
  * Archive metadata is stored separately because some existing databases
  * restrict stores.status to Active/Draft.
@@ -481,16 +531,25 @@ stores.use("*", authMiddleware);
 // GET /api/stores
 stores.get("/", (c) => {
   try {
+    ensureCustomerStore(c);
+    const role = accountRole(c);
+    const customerId = String(c.get("customerId") || "").trim();
+    const where = role === "platform_owner"
+      ? ""
+      : role === "customer"
+        ? "WHERE owner_customer_id = ?"
+        : "WHERE owner_customer_id IS NULL";
     const rows = db
       .prepare(
         `
             SELECT id, name, slug, niche, domain, status, shipping_fee,
               delivery_estimate, created_at, updated_at
       FROM stores
+      ${where}
       ORDER BY datetime(created_at) DESC
     `,
       )
-      .all() as StoreRow[];
+      .all(...(role === "customer" ? [customerId] : [])) as StoreRow[];
 
     return c.json({
       success: true,
@@ -565,6 +624,17 @@ stores.post("/", async (c) => {
 
     const id = `store_${randomUUID()}`;
     const now = new Date().toISOString();
+    const customerId = accountRole(c) === "customer"
+      ? String(c.get("customerId") || "").trim()
+      : null;
+    const workspace = customerId
+      ? db.prepare(`SELECT id FROM account_workspaces WHERE owner_customer_id = ?
+          AND workspace_type = 'dropship_meo' AND status = 'active' LIMIT 1`)
+          .get(customerId) as { id: string } | undefined
+      : undefined;
+    if (customerId && !workspace) {
+      return c.json({ success: false, error: "Activate your Dropshipping workspace first." }, 403);
+    }
     const inputDomain = clean(body.domain)
       .replace(/^https?:\/\//i, "")
       .replace(/\/+$/, "");
@@ -595,10 +665,11 @@ stores.post("/", async (c) => {
       db.prepare(
         `
         INSERT INTO stores
-          (id, name, slug, niche, domain, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 'Draft', ?, ?)
+          (id, name, slug, niche, domain, status, created_at, updated_at,
+           owner_customer_id, workspace_id)
+        VALUES (?, ?, ?, ?, ?, 'Draft', ?, ?, ?, ?)
       `,
-      ).run(id, name, slug, niche, domain, now, now);
+      ).run(id, name, slug, niche, domain, now, now, customerId, workspace?.id || null);
 
       db.prepare(
         `
@@ -656,6 +727,9 @@ stores.post("/", async (c) => {
 stores.get("/:id/products", (c) => {
   try {
     const id = c.req.param("id");
+    if (!canAccessStore(c, id)) {
+      return c.json({ success: false, error: "Store not found." }, 404);
+    }
     const row = getStore(id);
 
     if (!row || isArchived(id)) {
@@ -691,6 +765,10 @@ stores.get("/:id/products", (c) => {
 stores.put("/:id/products", async (c) => {
   try {
     const id = c.req.param("id");
+
+    if (!canAccessStore(c, id)) {
+      return c.json({ success: false, error: "Store not found." }, 404);
+    }
 
     if (!getStore(id) || isArchived(id)) {
       return c.json(
@@ -756,7 +834,11 @@ stores.put("/:id/products", async (c) => {
 // GET /api/stores/:id
 stores.get("/:id", (c) => {
   try {
-    const row = getStore(c.req.param("id"));
+    const id = c.req.param("id");
+    if (!canAccessStore(c, id)) {
+      return c.json({ success: false, error: "Store not found." }, 404);
+    }
+    const row = getStore(id);
 
     if (!row || isArchived(row.id)) {
       return c.json(
@@ -792,6 +874,9 @@ stores.get("/:id", (c) => {
 stores.patch("/:id", async (c) => {
   try {
     const id = c.req.param("id");
+    if (!canAccessStore(c, id)) {
+      return c.json({ success: false, error: "Store not found." }, 404);
+    }
     const current = getStore(id);
 
     if (!current || isArchived(id)) {
@@ -1048,6 +1133,9 @@ stores.patch("/:id", async (c) => {
 stores.delete("/:id", (c) => {
   try {
     const id = c.req.param("id");
+    if (!canAccessStore(c, id)) {
+      return c.json({ success: false, error: "Store not found." }, 404);
+    }
     const row = getStore(id);
 
     if (!row) {
