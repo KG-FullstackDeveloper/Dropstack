@@ -160,11 +160,7 @@ export default function MEOAI() {
   }, [messages, loading]);
 
   useEffect(() => {
-    if (!loading) {
-      setThinkingIndex(0);
-      return;
-    }
-
+    if (!loading) return;
     const timer = window.setInterval(() => {
       setThinkingIndex((previous) => (previous + 1) % LOADING_STEPS.length);
     }, 900);
@@ -200,6 +196,7 @@ export default function MEOAI() {
     setInput("");
     setEditingId(null);
     setError(null);
+    setThinkingIndex(0);
     setLoading(true);
 
     try {
@@ -315,6 +312,7 @@ export default function MEOAI() {
     );
 
     setMessages(historyBeforeUser);
+    setThinkingIndex(0);
     setLoading(true);
     setError(null);
 

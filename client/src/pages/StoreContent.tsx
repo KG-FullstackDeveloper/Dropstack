@@ -27,27 +27,47 @@ export default function StoreContent() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  async function fetchStore() {
+    return getStoreConfig();
+  }
+
   async function loadStore() {
     setLoading(true);
     setError("");
     setSuccess("");
 
     try {
-      const result = await getStoreConfig();
-      setStore(result);
+      setStore(await fetchStore());
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "We couldn't load your store content.",
-      );
+      setError(err instanceof Error ? err.message : "We couldn't load your store content.");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    void loadStore();
+    let active = true;
+
+    void fetchStore()
+      .then((result) => {
+        if (active) setStore(result);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "We couldn't load your store content.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   function updateField<K extends keyof StoreConfig>(

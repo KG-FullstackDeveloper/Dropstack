@@ -12,7 +12,7 @@ import {
   Users,
   WalletCards,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { getAdminOrders, getAdminProducts } from "../../services/adminApi";
 import type { Product } from "../../types/product";
@@ -191,6 +191,18 @@ export default function FulfillmentCenter() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
+  const fetchData = useCallback(async () => {
+    const [orderResult, productResult] = await Promise.all([
+      getAdminOrders(),
+      getAdminProducts(),
+    ]);
+
+    return {
+      orders: Array.isArray(orderResult) ? orderResult : [],
+      products: Array.isArray(productResult) ? productResult : [],
+    };
+  }, []);
+
   async function loadData(showRefresh = false) {
     try {
       if (showRefresh) {
@@ -201,13 +213,9 @@ export default function FulfillmentCenter() {
 
       setError("");
 
-      const [orderResult, productResult] = await Promise.all([
-        getAdminOrders(),
-        getAdminProducts(),
-      ]);
-
-      setOrders(Array.isArray(orderResult) ? orderResult : []);
-      setProducts(Array.isArray(productResult) ? productResult : []);
+      const result = await fetchData();
+      setOrders(result.orders);
+      setProducts(result.products);
     } catch (requestError) {
       console.error("Failed to load supplier operations:", requestError);
 
@@ -223,8 +231,33 @@ export default function FulfillmentCenter() {
   }
 
   useEffect(() => {
-    void loadData();
-  }, []);
+    let active = true;
+
+    void fetchData()
+      .then((result) => {
+        if (active) {
+          setOrders(result.orders);
+          setProducts(result.products);
+        }
+      })
+      .catch((requestError: unknown) => {
+        console.error("Failed to load supplier operations:", requestError);
+        if (active) {
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : "Unable to load supplier operations.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchData]);
 
   const suppliers = useMemo<SupplierSummary[]>(() => {
     const supplierMap = new Map<string, SupplierSummary>();

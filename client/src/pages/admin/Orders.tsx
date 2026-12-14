@@ -103,25 +103,39 @@ export default function Orders() {
 
   const [showFilters, setShowFilters] = useState(false);
 
+  const fetchOrders = useCallback(async () => getAdminOrders(), []);
+
   const loadOrders = useCallback(async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-
-      const result = await getAdminOrders();
-
-      setOrders(result);
+      setOrders(await fetchOrders());
     } catch (err) {
       console.error(err);
-
       addToast("Unable to load orders.", "error");
     } finally {
       setLoading(false);
     }
-  }, [addToast]);
+  }, [addToast, fetchOrders]);
 
   useEffect(() => {
-    loadOrders();
-  }, [loadOrders]);
+    let active = true;
+
+    void fetchOrders()
+      .then((result) => {
+        if (active) setOrders(result);
+      })
+      .catch((err: unknown) => {
+        console.error(err);
+        if (active) addToast("Unable to load orders.", "error");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [addToast, fetchOrders]);
 
   const stats = useMemo(() => {
     const totalRevenue = orders.reduce(
@@ -585,6 +599,7 @@ export default function Orders() {
 
       {selectedOrder && (
         <OrderDetailModal
+          key={selectedOrder.id}
           order={selectedOrder}
           onClose={() => setSelectedOrder(null)}
           onSuccess={loadOrders}

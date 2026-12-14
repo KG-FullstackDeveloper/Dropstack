@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -205,12 +205,6 @@ export default function ProductModal({
   const [newImage, setNewImage] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const [autoSlug, setAutoSlug] = useState(!product);
-
-  useEffect(() => {
-    setForm(createInitialState(product));
-    setAutoSlug(!product);
-    setError("");
-  }, [product]);
 
   const costs = useMemo(() => {
     const supplier = Number(form.supplier_cost) || 0;

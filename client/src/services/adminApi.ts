@@ -1,5 +1,6 @@
 import { API_URL } from "../config/api";
 import { clearMerchantSession, isConfirmedInvalidMerchantSession, notifyMerchantSessionInvalid } from "./merchantSession";
+import type { AdminOrder, AdminStats, CustomerSummary } from "../types/admin";
 
 export interface AdminUser {
   id: string;
@@ -610,8 +611,8 @@ export const apiClient = {
   patch: apiPatch,
   delete: apiDelete,
 
-  stores: async (): Promise<any> => {
-    return apiGet("/stores");
+  stores: async (): Promise<{ stores?: unknown }> => {
+    return apiGet<{ stores?: unknown }>("/stores");
   },
 };
 
@@ -619,7 +620,7 @@ export const apiClient = {
 /* Admin                                                                      */
 /* -------------------------------------------------------------------------- */
 
-export async function getAdminOrders(customerEmail?: string): Promise<any[]> {
+export async function getAdminOrders(customerEmail?: string): Promise<AdminOrder[]> {
   // Both the Node API and the Worker expose the authenticated merchant order
   // list at /orders. Keep the path independent of whether the Worker uses its
   // local port, workers.dev, or a custom production hostname.
@@ -628,45 +629,32 @@ export async function getAdminOrders(customerEmail?: string): Promise<any[]> {
     : "";
   const result = await apiGet<unknown>(`/orders${query}`);
 
-  if (Array.isArray(result)) {
-    return result;
-  }
-
-  if (result && typeof result === "object") {
-    const data = result as Record<string, unknown>;
-
-    if (Array.isArray(data.orders)) {
-      return data.orders;
-    }
-  }
-
-  return [];
+  const rows = Array.isArray(result)
+    ? result
+    : result && typeof result === "object" && Array.isArray((result as Record<string, unknown>).orders)
+      ? (result as { orders: unknown[] }).orders
+      : [];
+  return rows as AdminOrder[];
 }
 
-export async function getCustomers(): Promise<any[]> {
+export async function getCustomers(): Promise<CustomerSummary[]> {
   const result = await apiGet<unknown>("/customers");
 
-  if (Array.isArray(result)) {
-    return result;
-  }
-
-  if (result && typeof result === "object") {
-    const data = result as Record<string, unknown>;
-
-    if (Array.isArray(data.customers)) {
-      return data.customers;
-    }
-
-    if (Array.isArray(data.data)) {
-      return data.data;
-    }
-  }
-
-  return [];
+  const data = result && typeof result === "object"
+    ? result as Record<string, unknown>
+    : {};
+  const rows = Array.isArray(result)
+    ? result
+    : Array.isArray(data.customers)
+      ? data.customers
+      : Array.isArray(data.data)
+        ? data.data
+        : [];
+  return rows as CustomerSummary[];
 }
 
-export async function getAdminStats(): Promise<any> {
-  return apiGet("/admin/stats");
+export async function getAdminStats(): Promise<AdminStats> {
+  return apiGet<AdminStats>("/admin/stats");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -717,7 +705,7 @@ export async function updateProduct(
   return normalizeAdminProduct(result);
 }
 
-export async function deleteProduct(productId: string): Promise<any> {
+export async function deleteProduct(productId: string): Promise<unknown> {
   return apiDelete("/products/" + encodeURIComponent(productId));
 }
 
@@ -800,7 +788,7 @@ export async function importProductsCsv(
 export async function updateOrder(
   orderId: string,
   update: unknown,
-): Promise<any> {
+): Promise<unknown> {
   return apiPatch("/orders/" + encodeURIComponent(orderId), update);
 }
 
@@ -813,7 +801,7 @@ export async function updateOrderStatus(
     supplier_name?: string;
     supplier_order_reference?: string;
   },
-): Promise<any> {
+): Promise<unknown> {
   return updateOrder(orderId, update);
 }
 
@@ -954,28 +942,28 @@ export async function adjustInventory(
 /* Store                                                                      */
 /* -------------------------------------------------------------------------- */
 
-export async function getStore(): Promise<any> {
-  return apiGet("/store");
+export async function getStore(): Promise<unknown> {
+  return apiGet<unknown>("/store");
 }
 
-export async function updateStore(settings: unknown): Promise<any> {
-  return apiPut("/store", settings);
+export async function updateStore(settings: unknown): Promise<unknown> {
+  return apiPut<unknown>("/store", settings);
 }
 
 /* -------------------------------------------------------------------------- */
 /* Analytics                                                                  */
 /* -------------------------------------------------------------------------- */
 
-export async function getAnalytics(): Promise<any> {
-  return apiGet("/analytics");
+export async function getAnalytics(): Promise<unknown> {
+  return apiGet<unknown>("/analytics");
 }
 
 /* -------------------------------------------------------------------------- */
 /* Business health                                                            */
 /* -------------------------------------------------------------------------- */
 
-export async function getBusinessHealth(): Promise<any> {
-  return apiGet("/business-health");
+export async function getBusinessHealth(): Promise<unknown> {
+  return apiGet<unknown>("/business-health");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -986,8 +974,8 @@ export async function sendAIMessage(
   message: string,
   history?: unknown[],
   context?: unknown,
-): Promise<any> {
-  return apiPost("/ai", {
+): Promise<unknown> {
+  return apiPost<unknown>("/ai", {
     message,
     history,
     context,

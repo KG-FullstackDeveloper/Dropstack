@@ -188,30 +188,32 @@ export default function Stores() {
   const [shippingFee, setShippingFee] = useState("");
   const [deliveryEstimate, setDeliveryEstimate] = useState("");
 
+  const fetchStores = useCallback(async () => {
+    const response = await apiRequest<unknown>("/stores");
+    const data = unwrapList<StoreItem>(response);
+
+    return data.map((store) => ({
+      ...store,
+      niche: store.niche || "General",
+      domain: store.domain || "",
+      status: normalizeStatus(store.status),
+      createdAt: store.createdAt || "",
+      updatedAt: store.updatedAt || "",
+    }));
+  }, []);
+
   const loadStores = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
-      const response = await apiRequest<unknown>("/stores");
-      const data = unwrapList<StoreItem>(response);
-
-      setStores(
-        data.map((store) => ({
-          ...store,
-          niche: store.niche || "General",
-          domain: store.domain || "",
-          status: normalizeStatus(store.status),
-          createdAt: store.createdAt || "",
-          updatedAt: store.updatedAt || "",
-        })),
-      );
+      setStores(await fetchStores());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load stores.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchStores]);
 
   const loadProducts = useCallback(async () => {
     setProductsLoading(true);
@@ -233,8 +235,25 @@ export default function Stores() {
   }, []);
 
   useEffect(() => {
-    void loadStores();
-  }, [loadStores]);
+    let active = true;
+
+    void fetchStores()
+      .then((loadedStores) => {
+        if (active) setStores(loadedStores);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Unable to load stores.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchStores]);
 
   const filteredStores = useMemo(() => {
     const query = search.trim().toLowerCase();

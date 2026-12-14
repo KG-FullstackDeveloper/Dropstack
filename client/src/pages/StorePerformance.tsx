@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -15,6 +21,7 @@ import {
 } from "lucide-react";
 import { getProducts, getStoreConfig } from "../services/api";
 import { API_URL } from "../config/api";
+import { useCurrentTime } from "../hooks/useCurrentTime";
 
 interface StoreRow {
   id: string;
@@ -300,6 +307,7 @@ function MetricCard({
 }
 
 export default function StorePerformance() {
+  const now = useCurrentTime();
   const [stores, setStores] = useState<StoreRow[]>([]);
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [orders, setOrders] = useState<RawOrder[]>([]);
@@ -308,7 +316,7 @@ export default function StorePerformance() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  async function getOrders(): Promise<RawOrder[]> {
+  const getOrders = useCallback(async (): Promise<RawOrder[]> => {
     const token = localStorage.getItem("merchant_token");
     const response = await fetch(`${API_URL}/orders`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -324,51 +332,78 @@ export default function StorePerformance() {
     }
 
     return Array.isArray(result.data) ? result.data : [];
-  }
+  }, []);
 
-  async function loadData() {
-    setLoading(true);
-    setError("");
+  const loadData = useCallback(async () => {
+    const [storeConfig, nextProducts, nextOrders] = await Promise.all([
+      getStoreConfig(),
+      getProducts(),
+      getOrders(),
+    ]);
 
-    try {
-      const [storeConfig, nextProducts, nextOrders] = await Promise.all([
-        getStoreConfig(),
-        getProducts(),
-        getOrders(),
-      ]);
-
-      const nextStore: StoreRow = {
+    return {
+      store: {
         id: storeConfig.id,
         name: storeConfig.name,
         currency: "USD",
         slug: storeConfig.slug,
-      };
+      } satisfies StoreRow,
+      products: nextProducts.map((product) => ({
+        ...product,
+        storeId: "",
+      })),
+      orders: nextOrders,
+    };
+  }, [getOrders]);
 
-      setStores([nextStore]);
-      setProducts(
-        nextProducts.map((product) => ({
-          ...product,
-          storeId: "",
-        })),
-      );
-      setOrders(nextOrders);
-    } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Unable to load store performance.",
-      );
-      setStores([]);
-      setProducts([]);
-      setOrders([]);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const applyLoadedData = useCallback(
+    (data: Awaited<ReturnType<typeof loadData>>) => {
+      setStores([data.store]);
+      setProducts(data.products);
+      setOrders(data.orders);
+      setError("");
+    },
+    [],
+  );
+
+  const handleLoadError = useCallback((loadError: unknown) => {
+    setError(
+      loadError instanceof Error
+        ? loadError.message
+        : "Unable to load store performance.",
+    );
+    setStores([]);
+    setProducts([]);
+    setOrders([]);
+  }, []);
 
   useEffect(() => {
-    void loadData();
-  }, []);
+    let active = true;
+
+    loadData()
+      .then((data) => {
+        if (active) applyLoadedData(data);
+      })
+      .catch((loadError: unknown) => {
+        if (active) handleLoadError(loadError);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [applyLoadedData, handleLoadError, loadData]);
+
+  function refreshData() {
+    setLoading(true);
+    setError("");
+    loadData()
+      .then(applyLoadedData)
+      .catch(handleLoadError)
+      .finally(() => setLoading(false));
+  }
 
   const productMap = useMemo(() => {
     const map = new Map<string, ProductRow>();
@@ -377,7 +412,6 @@ export default function StorePerformance() {
   }, [products]);
 
   const metrics = useMemo<StoreMetric[]>(() => {
-    const now = Date.now();
     const rangeDays = Number(range);
     const start = now - rangeDays * 24 * 60 * 60 * 1000;
     const metricsByStore = new Map<string, StoreMetric>();
@@ -458,7 +492,7 @@ export default function StorePerformance() {
           selectedStoreId === "all" || metric.store.id === selectedStoreId,
       )
       .sort((a, b) => b.revenue - a.revenue);
-  }, [orders, productMap, range, selectedStoreId, stores]);
+  }, [now, orders, productMap, range, selectedStoreId, stores]);
 
   const allMetrics = useMemo<StoreMetric[]>(() => {
     return metrics.length || selectedStoreId === "all" ? metrics : [];
@@ -649,7 +683,7 @@ export default function StorePerformance() {
 
             <button
               type="button"
-              onClick={() => void loadData()}
+              onClick={refreshData}
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-800 transition hover:border-slate-300 dark:border-white/[0.08] dark:bg-[#11151b] dark:text-white"
             >
               <RefreshCw size={16} className={loading ? "animate-spin" : ""} />

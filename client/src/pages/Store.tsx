@@ -60,7 +60,7 @@ type Page =
   | "checkout"
   | "order-success";
 
-function getImage(product: Product, _fallbackIndex = 0) {
+function getImage(product: Product) {
   return product.image_url || product.images?.[0] || "";
 }
 
@@ -137,6 +137,8 @@ export default function Store() {
   const { slug } = useParams<{ slug: string }>();
   const location = useLocation();
   const reduceMotion = useReducedMotion();
+  const shouldOpenCart =
+    Boolean((location.state as { openCart?: boolean } | null)?.openCart);
 
   const [store, setStore] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
   const [products, setProducts] = useState<Product[]>([]);
@@ -145,8 +147,10 @@ export default function Store() {
   const [storeLoadError, setStoreLoadError] = useState("");
   const [page, setPage] = useState<Page>("home");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [cartOpen, setCartOpen] = useState(false);
+  const [cart, setCart] = useState<CartItem[]>(() =>
+    shouldOpenCart ? getCart() : [],
+  );
+  const [cartOpen, setCartOpen] = useState(shouldOpenCart);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [toast, setToast] = useState("");
   const [bulkEnquiry, setBulkEnquiry] = useState<{
@@ -260,13 +264,6 @@ export default function Store() {
       mounted = false;
     };
   }, [slug]);
-
-  useEffect(() => {
-    if ((location.state as { openCart?: boolean } | null)?.openCart) {
-      setCart(getCart());
-      setCartOpen(true);
-    }
-  }, [location.state]);
 
   useEffect(() => {
     const syncCart = () => setCart(getCart());
@@ -593,6 +590,7 @@ export default function Store() {
 
       {page === "product" && selectedProduct && (
         <ProductPage
+          key={selectedProduct.id}
           product={selectedProduct}
           products={displayProducts}
           currency={activeCurrency}
@@ -1115,13 +1113,11 @@ function CatalogPage({
 
 function ProductCard({
   product,
-  index,
   currency,
   onProduct,
   onAdd,
 }: {
   product: Product;
-  index: number;
   currency: string;
   onProduct: (product: Product) => void;
   onAdd: (product: Product) => void;
@@ -1139,7 +1135,7 @@ function ProductCard({
           aria-label={`View ${product.name}`}
         >
           <img
-            src={getImage(product, index)}
+            src={getImage(product)}
             alt={product.name}
             loading="lazy"
             className="aspect-[0.86] w-full object-cover transition duration-700 sm:group-hover:scale-105"
@@ -1239,13 +1235,6 @@ function ProductPage({
   const touchStartX = useRef<number | null>(null);
   const galleryRef = useRef<HTMLDivElement | null>(null);
   const [galleryVisible, setGalleryVisible] = useState(true);
-
-  useEffect(() => {
-    // Reset the gallery and variant selection when a different product opens.
-    setImageIndex(0);
-    setSelectedVariantId(product.variants?.[0]?.id ?? "");
-    setOpenDetails(null);
-  }, [product.id, product.variants]);
 
   useEffect(() => {
     const gallery = galleryRef.current;
@@ -1592,14 +1581,13 @@ function ProductPage({
             </h2>
 
             <div className="mt-8 flex snap-x gap-4 overflow-x-auto pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[641px]:grid min-[641px]:grid-cols-2 min-[1025px]:grid-cols-4">
-              {related.map((item, index) => (
+              {related.map((item) => (
                 <div
                   key={item.id}
                   className="min-w-[78%] snap-start min-[641px]:min-w-0"
                 >
                   <ProductCard
                     product={item}
-                    index={index}
                     currency={currency}
                     onProduct={onProduct}
                     onAdd={onAdd}

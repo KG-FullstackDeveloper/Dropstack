@@ -258,12 +258,6 @@ export default function AdminShell({
   }, [search]);
 
   useEffect(() => {
-    if (active === "Settings") {
-      setSettingsOpen(true);
-    }
-  }, [active]);
-
-  useEffect(() => {
     function handleKeyboard(event: KeyboardEvent) {
       const modifier = event.ctrlKey || event.metaKey;
 

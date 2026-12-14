@@ -22,6 +22,7 @@ import WorldGlobe from "../../components/admin/WorldGlobe";
 import {
   getAnalytics,
 } from "../../services/analytics";
+import { useCurrentTime } from "../../hooks/useCurrentTime";
 
 import type {
   AnalyticsRange,
@@ -108,6 +109,7 @@ function StatCard({
 }
 
 export default function Analytics() {
+  const now = useCurrentTime();
   const [
     analytics,
     setAnalytics,
@@ -177,9 +179,6 @@ export default function Analytics() {
         return [];
       }
 
-      const now =
-        Date.now();
-
       const milliseconds: Record<
         AnalyticsRange,
         number
@@ -233,6 +232,7 @@ export default function Analytics() {
     }, [
       analytics,
       range,
+      now,
     ]);
 
   const visibleSummary =
@@ -272,7 +272,7 @@ export default function Analytics() {
           units: 0,
         }
       );
-    }, []);
+    }, [filteredSeries]);
 
   if (loading && !analytics) {
     return (

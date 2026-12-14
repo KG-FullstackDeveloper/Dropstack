@@ -29,30 +29,28 @@ export default function Product() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const [product, setProduct] = useState<ProductType | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedProduct, setLoadedProduct] = useState<ProductType | null>(null);
+  const [loadedProductId, setLoadedProductId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [market, setMarket] = useState<MarketInfo | null>(null);
+  const product =
+    loadedProductId === id && loadedProduct?.id === id ? loadedProduct : null;
+  const loading = Boolean(id) && loadedProductId !== id;
+  const productError =
+    loadedProductId === id ? error : !id ? "Product not found." : "";
 
   useEffect(() => {
     let active = true;
 
-    if (!id) {
-      setError("Product not found.");
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-    setProduct(null);
+    if (!id) return;
 
     getProduct(id)
       .then((item) => {
         if (!active) return;
 
         if (Number(item.active) === 1) {
-          setProduct(item);
+          setLoadedProduct(item);
+          setError("");
         } else {
           setError("This product may no longer be available.");
         }
@@ -65,7 +63,7 @@ export default function Product() {
         }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadedProductId(id);
       });
 
     return () => {
@@ -170,7 +168,7 @@ export default function Product() {
             </h1>
 
             <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-slate-600 dark:text-slate-400">
-              {error || "This product may no longer be available."}
+              {productError || "This product may no longer be available."}
             </p>
 
             <Link

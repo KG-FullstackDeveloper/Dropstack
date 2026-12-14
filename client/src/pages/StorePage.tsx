@@ -106,43 +106,43 @@ export default function StorePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const fetchStores = useCallback(async () => {
+    const token = localStorage.getItem("merchant_token");
+
+    const response = await fetch(`${API_URL}/stores`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "include",
+    });
+
+    let result: unknown;
+
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error("The server returned an invalid response.");
+    }
+
+    if (!response.ok) {
+      const message =
+        result && typeof result === "object"
+          ? (result as { error?: string; message?: string }).error ||
+            (result as { message?: string }).message
+          : undefined;
+
+      throw new Error(message || "Unable to load your stores.");
+    }
+
+    return unwrapStores(result).filter(
+      (store) => store && store.id && store.name && store.slug,
+    );
+  }, []);
+
   const loadStores = useCallback(async () => {
     setLoading(true);
     setError("");
 
     try {
-      const token = localStorage.getItem("merchant_token");
-
-      const response = await fetch(`${API_URL}/stores`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        credentials: "include",
-      });
-
-      let result: unknown;
-
-      try {
-        result = await response.json();
-      } catch {
-        throw new Error("The server returned an invalid response.");
-      }
-
-      if (!response.ok) {
-        const message =
-          result && typeof result === "object"
-            ? (result as { error?: string; message?: string }).error ||
-              (result as { message?: string }).message
-            : undefined;
-
-        throw new Error(message || "Unable to load your stores.");
-      }
-
-      const loadedStores = unwrapStores(result);
-
-      setStores(
-        loadedStores.filter(
-          (store) => store && store.id && store.name && store.slug,
-        ),
-      );
+      setStores(await fetchStores());
     } catch (err) {
       setError(
         err instanceof Error
@@ -152,11 +152,32 @@ export default function StorePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchStores]);
 
   useEffect(() => {
-    void loadStores();
-  }, [loadStores]);
+    let active = true;
+
+    void fetchStores()
+      .then((loadedStores) => {
+        if (active) setStores(loadedStores);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Something went wrong while loading stores.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchStores]);
 
   const filteredStores = useMemo(() => {
     const query = search.trim().toLowerCase();

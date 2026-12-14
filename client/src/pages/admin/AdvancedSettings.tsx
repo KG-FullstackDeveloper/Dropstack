@@ -15,7 +15,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import DashboardPageShell from "../../components/dasboard/DashboardPageShell";
 import GlobalDataReset from "../../components/settings/GlobalDataReset";
@@ -325,21 +325,27 @@ export default function AdvancedSettings({
 }: AdvancedSettingsProps) {
   const [settings, setSettings] =
     useState<DashboardSettingsData>(initialSettings);
+  const [previousInitialSettings, setPreviousInitialSettings] =
+    useState(initialSettings);
 
   const [activeSection, setActiveSection] =
     useState<SettingsSection>(initialSection);
+  const [previousInitialSection, setPreviousInitialSection] =
+    useState(initialSection);
+
+  if (initialSettings !== previousInitialSettings) {
+    setPreviousInitialSettings(initialSettings);
+    setSettings(initialSettings);
+  }
+
+  if (initialSection !== previousInitialSection) {
+    setPreviousInitialSection(initialSection);
+    setActiveSection(initialSection);
+  }
 
   const [saved, setSaved] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-
-  useEffect(() => {
-    setSettings(initialSettings);
-  }, [initialSettings]);
-
-  useEffect(() => {
-    setActiveSection(initialSection);
-  }, [initialSection]);
 
   const meta = sectionMeta[activeSection];
 

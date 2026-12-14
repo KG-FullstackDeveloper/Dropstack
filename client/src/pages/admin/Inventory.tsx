@@ -519,8 +519,36 @@ setHistoryLoading(true);
 };
 
 useEffect(() => {
-void loadInventory();
-void loadHistory();
+let active = true;
+
+getAdminProducts()
+  .then((result) => {
+    if (active) {
+      setProducts(
+        Array.isArray(result)
+          ? (result as InventoryProduct[])
+          : [],
+      );
+    }
+  })
+  .catch((error: unknown) => {
+    console.error("Failed to load inventory:", error);
+  })
+  .finally(() => {
+    if (active) setLoading(false);
+  });
+
+getInventoryHistory(200)
+  .then((result) => {
+    if (active) setHistory(Array.isArray(result) ? result : []);
+  })
+  .catch((error: unknown) => {
+    console.error("Failed to load inventory history:", error);
+  });
+
+return () => {
+  active = false;
+};
 }, []);
 
 const stats = useMemo(() => {

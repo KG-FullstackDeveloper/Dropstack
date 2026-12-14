@@ -32,21 +32,42 @@ export default function Discounts() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const loadStores = useCallback(async () => {
-    try {
-      const rows = await api<Store[]>("/stores");
-      setStores(rows);
-      setStoreId(current => current || rows[0]?.id || "");
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not load stores."); }
-    finally { setLoading(false); }
+  const fetchStores = useCallback(async () => {
+    return api<Store[]>("/stores");
   }, []);
-  const loadDiscounts = useCallback(async () => {
-    if (!storeId) { setDiscounts([]); return; }
-    try { setDiscounts(await api<Discount[]>(`/discounts?store_id=${encodeURIComponent(storeId)}`)); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load discounts."); }
+  const fetchDiscounts = useCallback(async () => {
+    if (!storeId) return [];
+    return api<Discount[]>(`/discounts?store_id=${encodeURIComponent(storeId)}`);
   }, [storeId]);
-  useEffect(() => { void loadStores(); }, [loadStores]);
-  useEffect(() => { void loadDiscounts(); }, [loadDiscounts]);
+  const loadDiscounts = useCallback(async () => {
+    try { setDiscounts(await fetchDiscounts()); setError(""); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not load discounts."); }
+  }, [fetchDiscounts]);
+  useEffect(() => {
+    let active = true;
+    void fetchStores()
+      .then(rows => {
+        if (!active) return;
+        setStores(rows);
+        setStoreId(current => current || rows[0]?.id || "");
+      })
+      .catch(e => {
+        if (active) setError(e instanceof Error ? e.message : "Could not load stores.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [fetchStores]);
+  useEffect(() => {
+    let active = true;
+    void fetchDiscounts()
+      .then(rows => { if (active) setDiscounts(rows); })
+      .catch(e => {
+        if (active) setError(e instanceof Error ? e.message : "Could not load discounts.");
+      });
+    return () => { active = false; };
+  }, [fetchDiscounts]);
 
   const visible = useMemo(() => discounts.filter(d => `${d.name} ${d.code}`.toLowerCase().includes(search.toLowerCase())), [discounts, search]);
   function startCreate() { setEditing(null); setDraft({ ...blank }); setError(""); setNotice(""); setShowForm(true); }

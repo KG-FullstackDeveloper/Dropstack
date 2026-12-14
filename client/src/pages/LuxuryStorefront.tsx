@@ -56,25 +56,19 @@ export default function LuxuryStorefront({
   // Load active products from the existing backend when products
   // have not already been provided by a parent component.
   useEffect(() => {
-    if (suppliedProducts !== undefined) {
-      setInternalLoading(false);
-      setError("");
-      return;
-    }
+    if (suppliedProducts !== undefined) return;
 
     let active = true;
 
     async function loadProducts() {
       try {
-        setInternalLoading(true);
-        setError("");
-
         const items = await getProducts();
 
         if (active) {
           setLoadedProducts(
             items.filter((product) => Number(product.active) === 1),
           );
+          setError("");
         }
       } catch (err: unknown) {
         if (active) {
@@ -97,8 +91,10 @@ export default function LuxuryStorefront({
   }, [suppliedProducts]);
 
   const products = suppliedProducts ?? loadedProducts;
-  const loading = externalLoading || internalLoading;
-  const displayedError = storeLoadError || error;
+  const loading =
+    externalLoading || (suppliedProducts === undefined && internalLoading);
+  const displayedError =
+    storeLoadError || (suppliedProducts === undefined ? error : "");
 
   // Convert the stored base price to the visitor's currency.
   const formatPrice = (price: number, productCurrency?: string) => {

@@ -139,7 +139,7 @@ export default function Checkout({
     }>
   >([]);
   const [shippingMethodId, setShippingMethodId] = useState("");
-  const [loadingShipping, setLoadingShipping] = useState(true);
+  const [loadedShippingKey, setLoadedShippingKey] = useState("");
   const [shippingError, setShippingError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -152,14 +152,18 @@ export default function Checkout({
   const [discountMessage, setDiscountMessage] = useState("");
   const [checkingDiscount, setCheckingDiscount] = useState(false);
 
+  const shippingRequestKey = JSON.stringify([storeId, country, currency]);
+  const loadingShipping = loadedShippingKey !== shippingRequestKey;
+  const currentShippingError =
+    loadedShippingKey === shippingRequestKey ? shippingError : "";
+
   useEffect(() => {
     let active = true;
-    setLoadingShipping(true);
-    setShippingError("");
 
     getCheckoutShipping("global", storeId, country, currency)
       .then((result) => {
         if (!active) return;
+        setShippingError("");
         setShippingOptions(result.options);
         setShippingMethodId((current) =>
           result.options.some((option) => option.id === current)
@@ -177,13 +181,13 @@ export default function Checkout({
         );
       })
       .finally(() => {
-        if (active) setLoadingShipping(false);
+        if (active) setLoadedShippingKey(shippingRequestKey);
       });
 
     return () => {
       active = false;
     };
-  }, [country, currency, storeId]);
+  }, [country, currency, shippingRequestKey, storeId]);
 
   const subtotal = useMemo(() => {
     return cart.reduce((total, item) => {
@@ -654,7 +658,7 @@ export default function Checkout({
                   </div>
                 ) : (
                   <p role="alert" className="text-sm text-red-700">
-                    {shippingError ||
+                    {currentShippingError ||
                       "Delivery details are temporarily unavailable. Please try again."}
                   </p>
                 )}

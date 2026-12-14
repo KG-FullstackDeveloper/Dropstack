@@ -113,17 +113,30 @@ const [trackingNumber, setTrackingNumber] = useState(
 order.tracking_number || "",
 );
 const [saving, setSaving] = useState(false);
+const [previousOrder, setPreviousOrder] = useState(() => ({
+id: order.id,
+orderStatus: order.order_status,
+paymentStatus: order.payment_status,
+trackingNumber: order.tracking_number || "",
+}));
 
-useEffect(() => {
-setOrderStatus(order.order_status);
-setPaymentStatus(order.payment_status);
-setTrackingNumber(order.tracking_number || "");
-}, [
-order.id,
-order.order_status,
-order.payment_status,
-order.tracking_number,
-]);
+if (
+previousOrder.id !== order.id ||
+previousOrder.orderStatus !== order.order_status ||
+previousOrder.paymentStatus !== order.payment_status ||
+previousOrder.trackingNumber !== (order.tracking_number || "")
+) {
+const nextOrder = {
+id: order.id,
+orderStatus: order.order_status,
+paymentStatus: order.payment_status,
+trackingNumber: order.tracking_number || "",
+};
+setPreviousOrder(nextOrder);
+setOrderStatus(nextOrder.orderStatus);
+setPaymentStatus(nextOrder.paymentStatus);
+setTrackingNumber(nextOrder.trackingNumber);
+}
 
 useEffect(() => {
 const handleKeyDown = (event: KeyboardEvent) => {

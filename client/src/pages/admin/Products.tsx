@@ -29,6 +29,69 @@ import type {
 
 type StockFilter = "all" | "healthy" | "low" | "out";
 type StatusFilter = "all" | "active" | "inactive";
+type CJValue = string | number | boolean | null | CJValue[] | CJRecord;
+interface CJRecord {
+  [key: string]: CJValue;
+}
+
+function isCJRecord(value: unknown): value is CJRecord {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function toCJRecord(value: unknown): CJRecord {
+  return isCJRecord(value) ? value : {};
+}
+
+function getCJRecords(value: unknown): CJRecord[] {
+  return Array.isArray(value) ? value.filter(isCJRecord) : [];
+}
+
+function getCJText(record: CJRecord, key: string): string {
+  const value = record[key];
+  return typeof value === "string" ? value : "";
+}
+
+function displayCJValue(value: CJValue | undefined, fallback = ""): string {
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  return fallback;
+}
+
+function firstCJText(record: CJRecord, ...keys: string[]): string {
+  for (const key of keys) {
+    const value = getCJText(record, key);
+    if (value) return value;
+  }
+  return "";
+}
+
+function getCJRecord(record: CJRecord, key: string): CJRecord {
+  return toCJRecord(record[key]);
+}
+
+function getCJTextArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+function getCJList(record: CJRecord): CJRecord[] {
+  for (const key of ["data", "products", "list"]) {
+    if (Array.isArray(record[key])) return getCJRecords(record[key]);
+  }
+  return [];
+}
+
+function getCJVideoUrls(value: CJValue | undefined): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(getCJVideoUrls);
+  if (!isCJRecord(value)) return [];
+
+  return ["url", "videoUrl", "video", "src"].flatMap((key) =>
+    getCJVideoUrls(value[key]),
+  );
+}
 
 interface ProductFormState {
   name: string;
@@ -971,10 +1034,12 @@ const [videoUploading, setVideoUploading] = useState(false);
     selectedPrice > 0 ? (estimatedProfit / selectedPrice) * 100 : 0;
 
   useEffect(() => {
-    return () => {
-      objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    const objectUrls = objectUrlsRef.current;
 
-      objectUrlsRef.current.clear();
+    return () => {
+      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+
+      objectUrls.clear();
     };
   }, []);
 
@@ -1751,7 +1816,7 @@ function CJDropshippingImport({
   const [keyword, setKeyword] = useState("");
   const [importing, setImporting] = useState(false);
   const [warehouse, setWarehouse] = useState("ALL");
-  const [products, setProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState<CJRecord[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [totalProducts, setTotalProducts] = useState<number | null>(null);
@@ -1759,8 +1824,9 @@ function CJDropshippingImport({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [details, setDetails] = useState<any>(null);
-  const [selectedSearchProduct, setSelectedSearchProduct] = useState<any>(null);
+  const [details, setDetails] = useState<CJRecord | null>(null);
+  const [selectedSearchProduct, setSelectedSearchProduct] =
+    useState<CJRecord | null>(null);
   const [searched, setSearched] = useState(false);
   const [sellingPrice, setSellingPrice] = useState("");
 
@@ -1787,31 +1853,27 @@ function CJDropshippingImport({
     setSearched(true);
 
     try {
-      const result: any = await searchCJProducts(keyword, 1, 100, warehouse);
-
-      const rows = Array.isArray(result)
-        ? result
-        : Array.isArray(result?.data)
-          ? result.data
-          : Array.isArray(result?.products)
-            ? result.products
-            : Array.isArray(result?.list)
-              ? result.list
-              : [];
+      const response = await searchCJProducts(keyword, 1, 100, warehouse);
+      const result = toCJRecord(response);
+      const rows = Array.isArray(response)
+        ? getCJRecords(response)
+        : getCJList(result);
 
       setProducts(rows);
-      setPage(Number(result?.page) || 1);
-      setHasMore(Boolean(result?.hasMore));
+      setPage(Number(result.page) || 1);
+      setHasMore(Boolean(result.hasMore));
       setTotalProducts(
-        Number.isFinite(Number(result?.total)) ? Number(result.total) : null,
+        Number.isFinite(Number(result.total)) ? Number(result.total) : null,
       );
 
-      if (result?.notice) {
+      if (typeof result.notice === "string") {
         setNotice(result.notice);
       }
 
-      if (result?.success === false) {
-        throw new Error(result.error || "CJ product search failed.");
+      if (result.success === false) {
+        throw new Error(
+          getCJText(result, "error") || "CJ product search failed.",
+        );
       }
     } catch (err) {
       setProducts([]);
@@ -1833,24 +1895,21 @@ function CJDropshippingImport({
 
     try {
       const nextPage = page + 1;
-      const result: any = await searchCJProducts(
+      const response = await searchCJProducts(
         keyword,
         nextPage,
         100,
         warehouse,
       );
-      const rows = Array.isArray(result)
-        ? result
-        : Array.isArray(result?.data)
-          ? result.data
-          : Array.isArray(result?.products)
-            ? result.products
-            : Array.isArray(result?.list)
-              ? result.list
-              : [];
+      const result = toCJRecord(response);
+      const rows = Array.isArray(response)
+        ? getCJRecords(response)
+        : getCJList(result);
 
-      if (result?.success === false) {
-        throw new Error(result.error || "Could not load more CJ products.");
+      if (result.success === false) {
+        throw new Error(
+          getCJText(result, "error") || "Could not load more CJ products.",
+        );
       }
 
       setProducts((current) => {
@@ -1861,7 +1920,7 @@ function CJDropshippingImport({
         );
         return [
           ...current,
-          ...rows.filter((item: any) => {
+          ...rows.filter((item) => {
             const id = String(item.pid || item.productId || item.id || "");
             if (!id || knownIds.has(id)) return false;
             knownIds.add(id);
@@ -1869,14 +1928,14 @@ function CJDropshippingImport({
           }),
         ];
       });
-      setPage(Number(result?.page) || nextPage);
-      setHasMore(Boolean(result?.hasMore));
+      setPage(Number(result.page) || nextPage);
+      setHasMore(Boolean(result.hasMore));
       setTotalProducts(
         Number.isFinite(Number(result?.total))
           ? Number(result.total)
           : totalProducts,
       );
-      if (result?.notice) setNotice(result.notice);
+      if (typeof result.notice === "string") setNotice(result.notice);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not load more CJ products.",
@@ -1886,7 +1945,7 @@ function CJDropshippingImport({
     }
   }
 
-  async function handleDetails(product: any) {
+  async function handleDetails(product: CJRecord) {
     const id = product.pid || product.productId || product.id;
 
     if (!id) {
@@ -1902,15 +1961,18 @@ function CJDropshippingImport({
     setLoading(true);
 
     try {
-      const response: any = await getCJProductDetails(String(id), warehouse);
+      const response = toCJRecord(
+        await getCJProductDetails(String(id), warehouse),
+      );
+      const payload = toCJRecord(response.data ?? response);
 
-      const payload = response?.data ?? response;
-
-      if (payload?.success === false) {
-        throw new Error(payload.error || "Could not load product details.");
+      if (payload.success === false) {
+        throw new Error(
+          getCJText(payload, "error") || "Could not load product details.",
+        );
       }
 
-      const productDetails = payload?.data ?? payload;
+      const productDetails = toCJRecord(payload.data ?? payload);
       setDetails(productDetails);
 
       const initialSupplierPrice = Number(
@@ -1928,7 +1990,7 @@ function CJDropshippingImport({
           : "",
       );
 
-      if (payload?.notice) {
+      if (typeof payload.notice === "string") {
         setNotice(payload.notice);
       }
     } catch (err) {
@@ -2003,16 +2065,16 @@ function CJDropshippingImport({
       return;
     }
 
-    const productVariants = Array.isArray(details.variants)
-      ? details.variants
-      : [];
+    const productVariants = getCJRecords(details.variants);
 
     // Choose one importable variant. Never add together different sizes/colours
     // or use totalInventoryNum, because that may include factory-managed stock.
     const selectedVariant = productVariants.find(
-      (variant: any) =>
+      (variant) =>
         variant.selectedWarehouseAvailable === true &&
-        Number(variant.selectedWarehouseInventory?.availableStock) > 0,
+        Number(
+          getCJRecord(variant, "selectedWarehouseInventory").availableStock,
+        ) > 0,
     );
 
     if (!selectedVariant) {
@@ -2023,7 +2085,8 @@ function CJDropshippingImport({
     }
 
     const selectedVariantCJStock = Number(
-      selectedVariant.selectedWarehouseInventory?.availableStock ?? 0,
+      getCJRecord(selectedVariant, "selectedWarehouseInventory")
+        .availableStock ?? 0,
     );
 
     // Save stock for the actual variant being imported, based on CJ's stock
@@ -2078,27 +2141,31 @@ function CJDropshippingImport({
     }
   }
 
-  function getProductName(product: any) {
+  function getProductName(product: CJRecord): string {
     return (
-      product.name ||
-      product.nameEn ||
-      product.nameen ||
-      product.productNameEn ||
-      product.productName ||
-      product.title ||
-      "Unnamed CJ product"
+      firstCJText(
+        product,
+        "name",
+        "nameEn",
+        "nameen",
+        "productNameEn",
+        "productName",
+        "title",
+      ) || "Unnamed CJ product"
     );
   }
 
-  function getProductImage(product: any) {
+  function getProductImage(product: CJRecord): string {
     return (
-      product.image ||
-      product.bigImage ||
-      product.bigimg ||
-      product.productImage ||
-      product.productImageUrl ||
-      product.img ||
-      ""
+      firstCJText(
+        product,
+        "image",
+        "bigImage",
+        "bigimg",
+        "productImage",
+        "productImageUrl",
+        "img",
+      )
     );
   }
 
@@ -2114,7 +2181,12 @@ function CJDropshippingImport({
       : String(value);
   }
 
-  function getStockStatus(variant: any) {
+  function getStockStatus(variant: CJRecord) {
+    const warehouseInventory = getCJRecord(
+      variant,
+      "selectedWarehouseInventory",
+    );
+
     if (warehouse === "ALL") {
       return {
         label: "Choose a warehouse to check availability",
@@ -2131,25 +2203,18 @@ function CJDropshippingImport({
 
     if (variant.selectedWarehouseAvailable === true) {
       return {
-        label: `CJ-managed stock: ${variant.selectedWarehouseInventory?.availableStock} units`,
+        label: `CJ-managed stock: ${warehouseInventory.availableStock} units`,
         style: "bg-emerald-100 text-emerald-800",
       };
     }
 
     if (
       variant.selectedWarehouseAvailable === false &&
-      variant.selectedWarehouseInventory
+      Object.keys(warehouseInventory).length > 0
     ) {
       return {
         label: "Out of stock in selected warehouse",
         style: "bg-red-100 text-red-800",
-      };
-    }
-
-    if (variant.selectedWarehouseAvailable === true) {
-      return {
-        label: `Stock reported: ${variant.selectedWarehouseInventory?.availableStock} — verification incomplete`,
-        style: "bg-amber-100 text-amber-800",
       };
     }
 
@@ -2159,19 +2224,20 @@ function CJDropshippingImport({
     };
   }
 
-  const gallery: string[] = details
+  const galleryCandidates: CJValue[] = details
     ? [
-        ...(Array.isArray(details.gallery) ? details.gallery : []),
+        ...getCJTextArray(details.gallery),
         details.image,
         details.productImage,
         details.bigImage,
-      ].filter(
-        (image, index, images) =>
-          typeof image === "string" &&
-          image.startsWith("http") &&
-          images.indexOf(image) === index,
-      )
+      ]
     : [];
+  const gallery = galleryCandidates.filter(
+    (image, index, images): image is string =>
+      typeof image === "string" &&
+      image.startsWith("http") &&
+      images.indexOf(image) === index,
+  );
 
   const videoCandidates = [
     details?.videos,
@@ -2183,43 +2249,32 @@ function CJDropshippingImport({
     details?.productVideos,
   ];
   const videos: string[] = videoCandidates
-    .flatMap((value: any) => {
-      if (typeof value === "string") return [value];
-      if (Array.isArray(value))
-        return value.flatMap((item: any) => {
-          if (typeof item === "string") return [item];
-          if (item && typeof item === "object")
-            return [item.url, item.videoUrl, item.video, item.src].filter(
-              (url: any) => typeof url === "string",
-            );
-          return [];
-        });
-      if (value && typeof value === "object")
-        return [value.url, value.videoUrl, value.video, value.src].filter(
-          (url: any) => typeof url === "string",
-        );
-      return [];
-    })
+    .flatMap(getCJVideoUrls)
     .filter(
       (url: string, index: number, all: string[]) =>
         /^https?:\/\//i.test(url) && all.indexOf(url) === index,
     );
 
-  const variants: any[] = Array.isArray(details?.variants)
-    ? details.variants
-    : [];
+  const variants = getCJRecords(details?.variants);
   // This summary follows the variant-level CJ stock endpoint used by import.
   // Product-list totals are kept separate because they may cover other variants
   // or a broader warehouse scope.
   const firstVariantWithCJStock = variants.find(
-    (variant: any) =>
-      Number(variant.selectedWarehouseInventory?.availableStock) > 0,
+    (variant) =>
+      Number(
+        getCJRecord(variant, "selectedWarehouseInventory").availableStock,
+      ) > 0,
   );
   const reportedStock = Math.max(
     0,
     Math.floor(
       Number(
-        firstVariantWithCJStock?.selectedWarehouseInventory?.availableStock ??
+        (firstVariantWithCJStock
+          ? getCJRecord(
+              firstVariantWithCJStock,
+              "selectedWarehouseInventory",
+            ).availableStock
+          : undefined) ??
           0,
       ),
     ),
@@ -2559,26 +2614,32 @@ function CJDropshippingImport({
                     <div>
                       <span className="text-slate-500">CJ product ID</span>
                       <p className="break-all font-medium text-slate-800">
-                        {details.pid ||
-                          details.productId ||
-                          details.id ||
-                          "Not provided"}
+                        {displayCJValue(
+                          details.pid ||
+                            details.productId ||
+                            details.id,
+                          "Not provided",
+                        )}
                       </p>
                     </div>
 
                     <div>
                       <span className="text-slate-500">Supplier SKU</span>
                       <p className="break-all font-medium text-slate-800">
-                        {details.productSku || details.sku || "Not provided"}
+                        {displayCJValue(
+                          details.productSku || details.sku,
+                          "Not provided",
+                        )}
                       </p>
                     </div>
 
                     <div>
                       <span className="text-slate-500">Category</span>
                       <p className="font-medium text-slate-800">
-                        {details.categoryName ||
-                          details.category ||
-                          "Not provided"}
+                        {displayCJValue(
+                          details.categoryName || details.category,
+                          "Not provided",
+                        )}
                       </p>
                     </div>
                   </div>
@@ -2616,6 +2677,15 @@ function CJDropshippingImport({
                   <div className="mt-3 space-y-3">
                     {variants.map((variant, index) => {
                       const status = getStockStatus(variant);
+                      const variantImage = getCJText(variant, "image");
+                      const variantName =
+                        getCJText(variant, "name") || `Variant ${index + 1}`;
+                      const variantSku = getCJText(variant, "sku");
+                      const inventoryItems = getCJRecords(variant.inventory);
+                      const inventoryError = getCJText(
+                        variant,
+                        "inventoryError",
+                      );
 
                       return (
                         <div
@@ -2623,10 +2693,10 @@ function CJDropshippingImport({
                           className="rounded-xl border border-slate-200 p-3"
                         >
                           <div className="flex gap-3">
-                            {variant.image && (
+                            {variantImage && (
                               <img
-                                src={variant.image}
-                                alt={variant.name || "Product variant"}
+                                src={variantImage}
+                                alt={variantName || "Product variant"}
                                 className="h-16 w-16 rounded-lg bg-slate-50 object-contain"
                                 loading="lazy"
                               />
@@ -2634,10 +2704,10 @@ function CJDropshippingImport({
 
                             <div className="min-w-0 flex-1">
                               <p className="font-medium text-slate-900">
-                                {variant.name || `Variant ${index + 1}`}
+                                {variantName}
                               </p>
                               <p className="mt-1 break-all text-xs text-slate-500">
-                                SKU: {variant.sku || "Not provided"}
+                                SKU: {variantSku || "Not provided"}
                               </p>
                               <p className="mt-1 text-sm font-semibold text-indigo-700">
                                 {formatPrice(variant.price)}
@@ -2651,43 +2721,45 @@ function CJDropshippingImport({
                             {status.label}
                           </p>
 
-                          {Array.isArray(variant.inventory) &&
-                            variant.inventory.length > 0 && (
+                          {inventoryItems.length > 0 && (
                               <div className="mt-3 space-y-1 border-t border-slate-100 pt-3">
                                 <p className="text-xs font-semibold text-slate-600">
                                   Inventory returned by CJ
                                 </p>
 
-                                {variant.inventory.map(
-                                  (stockItem: any, stockIndex: number) => (
+                                {inventoryItems.map(
+                                  (stockItem, stockIndex) => (
                                     <div
-                                      key={`${stockItem.countryCode}-${stockIndex}`}
+                                      key={`${displayCJValue(stockItem.countryCode)}-${stockIndex}`}
                                       className="flex justify-between gap-3 text-xs text-slate-600"
                                     >
                                       <span>
-                                        {stockItem.warehouseName ||
-                                          stockItem.countryCode ||
+                                        {displayCJValue(stockItem.warehouseName) ||
+                                          displayCJValue(stockItem.countryCode) ||
                                           "Warehouse"}{" "}
-                                        ({stockItem.countryCode || "Unknown"})
+                                        ({displayCJValue(stockItem.countryCode) || "Unknown"})
                                       </span>
                                       <span className="text-right font-medium">
                                         <span className="block">
                                           CJ-managed:{" "}
+                                          {displayCJValue(stockItem.cjManagedStock, "not returned")}
                                           {stockItem.cjManagedStock == null
-                                            ? "not returned"
-                                            : `${stockItem.cjManagedStock} units`}
+                                            ? ""
+                                            : " units"}
                                         </span>
                                         <span className="block text-slate-500">
                                           Factory:{" "}
+                                          {displayCJValue(stockItem.factoryManagedStock, "not returned")}
                                           {stockItem.factoryManagedStock == null
-                                            ? "not returned"
-                                            : `${stockItem.factoryManagedStock} units`}
+                                            ? ""
+                                            : " units"}
                                         </span>
                                         <span className="block text-slate-500">
                                           Total:{" "}
+                                          {displayCJValue(stockItem.totalInventory, "not returned")}
                                           {stockItem.totalInventory == null
-                                            ? "not returned"
-                                            : `${stockItem.totalInventory} units`}
+                                            ? ""
+                                            : " units"}
                                         </span>
                                       </span>
                                     </div>
@@ -2696,9 +2768,9 @@ function CJDropshippingImport({
                               </div>
                             )}
 
-                          {variant.inventoryError && (
+                          {inventoryError && (
                             <p className="mt-2 text-xs text-amber-700">
-                              {variant.inventoryError}
+                              {inventoryError}
                             </p>
                           )}
                         </div>
@@ -2815,29 +2887,29 @@ export default function Products() {
 
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
 
+  const fetchProducts = useCallback(async () => {
+    const result = await getAdminProducts();
+    return Array.isArray(result) ? result : [];
+  }, []);
+
   const loadProducts = useCallback(async () => {
+    setLoading(true);
+
     try {
-      setLoading(true);
-
-      const result = await getAdminProducts();
-
-      setProducts(Array.isArray(result) ? result : []);
+      setProducts(await fetchProducts());
     } catch (error) {
       console.error("Failed to load products:", error);
-
       setProducts([]);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchProducts]);
 
   async function refreshProducts() {
     setRefreshing(true);
 
     try {
-      const result = await getAdminProducts();
-
-      setProducts(Array.isArray(result) ? result : []);
+      setProducts(await fetchProducts());
     } catch (error) {
       console.error("Failed to refresh products:", error);
     } finally {
@@ -2846,8 +2918,24 @@ export default function Products() {
   }
 
   useEffect(() => {
-    void loadProducts();
-  }, [loadProducts]);
+    let active = true;
+
+    void fetchProducts()
+      .then((loadedProducts) => {
+        if (active) setProducts(loadedProducts);
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load products:", error);
+        if (active) setProducts([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchProducts]);
 
   useEffect(() => {
     if (!menuId) return;
@@ -4101,6 +4189,7 @@ export default function Products() {
 
       {showModal && (
         <ProductModal
+          key={editingProduct?.id ?? "new"}
           product={editingProduct}
           onClose={() => {
             setShowModal(false);

@@ -16,6 +16,7 @@ import type {
   AnalyticsResponse,
 } from "../../types/analytics";
 import { formatCurrency } from "../../utils/currency";
+import { useCurrentTime } from "../../hooks/useCurrentTime";
 
 type ChartMetric = "revenue" | "profit" | "loss";
 
@@ -656,6 +657,7 @@ function SalesMovementChart({
 }
 
 export default function Analytics() {
+  const now = useCurrentTime();
   const [analytics, setAnalytics] =
     useState<AnalyticsResponse | null>(null);
 
@@ -709,8 +711,6 @@ export default function Analytics() {
   const filteredSeries = useMemo(() => {
     if (!analytics?.series) return [];
 
-    const now = Date.now();
-
     const durations: Record<
       AnalyticsRange,
       number
@@ -741,7 +741,7 @@ export default function Analytics() {
         return timestamp >= cutoff;
       },
     );
-  }, [analytics, range]);
+  }, [analytics, now, range]);
 
   const summary = useMemo<AnalyticsSummary>(() => {
     const empty = createEmptySummary();

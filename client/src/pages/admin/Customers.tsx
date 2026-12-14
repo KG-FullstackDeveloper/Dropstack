@@ -120,27 +120,39 @@ export default function Customers() {
   const [ordersByCustomer, setOrdersByCustomer] = useState<Record<string, AdminOrder[]>>({});
   const [loadingCustomerOrders, setLoadingCustomerOrders] = useState<string | null>(null);
 
+  const fetchCustomers = useCallback(async () => getCustomers(), []);
+
   const loadCustomers = useCallback(async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-
-      const result = await getCustomers();
-
-      setCustomers(result);
+      setCustomers(await fetchCustomers());
     } catch (err) {
       console.error(err);
-      addToast(
-        "Unable to load customers.",
-        "error",
-      );
+      addToast("Unable to load customers.", "error");
     } finally {
       setLoading(false);
     }
-  }, [addToast]);
+  }, [addToast, fetchCustomers]);
 
   useEffect(() => {
-    loadCustomers();
-  }, [loadCustomers]);
+    let active = true;
+
+    void fetchCustomers()
+      .then((result) => {
+        if (active) setCustomers(result);
+      })
+      .catch((err: unknown) => {
+        console.error(err);
+        if (active) addToast("Unable to load customers.", "error");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [addToast, fetchCustomers]);
 
   async function toggleCustomer(email: string, expanded: boolean) {
     if (expanded) {

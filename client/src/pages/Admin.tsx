@@ -209,10 +209,6 @@ export default function Admin() {
   const [profileName, setProfileName] = useState(
     () => admin?.name?.trim() || getProfileName(),
   );
-  useEffect(() => {
-    const nextName = admin?.name?.trim();
-    if (nextName) setProfileName(nextName);
-  }, [admin?.name]);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);

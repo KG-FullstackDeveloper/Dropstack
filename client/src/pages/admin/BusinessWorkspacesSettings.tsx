@@ -124,22 +124,44 @@ export default function BusinessWorkspacesSettings() {
   const [selectedType, setSelectedType] = useState<WorkspaceType | null>(null);
   const [currency, setCurrency] = useState<"NGN" | "USD">("NGN");
 
+  const fetchWorkspaces = useCallback(async () => {
+    return getAccountWorkspaces();
+  }, []);
+
   const loadWorkspaces = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const result = await getAccountWorkspaces();
-      setData(result);
+      setData(await fetchWorkspaces());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load your businesses.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchWorkspaces]);
 
   useEffect(() => {
-    void loadWorkspaces();
-  }, [loadWorkspaces]);
+    let active = true;
+
+    void fetchWorkspaces()
+      .then((result) => {
+        if (active) setData(result);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Unable to load your businesses.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchWorkspaces]);
 
   const activatedWorkspaces = useMemo(() => data?.workspaces ?? [], [data]);
   const availableBusinesses = useMemo(
